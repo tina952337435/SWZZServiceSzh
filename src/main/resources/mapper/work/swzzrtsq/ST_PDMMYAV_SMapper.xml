@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.swzzrtsq.ST_PDMMYAV_SData">
+    <select id="selectList" resultType="swzzmodeserver.workserver.pojo.swzzrtsq.ST_PDMMYAV_SPojo">
+        select STCD,
+               MNTH,
+               PRDTP,
+               MYMAVP,
+               BGYR,
+               EDYR,
+               STTYRNUM,
+               COMMENTS,
+               CONVERT(varchar(19), MODITIME, 120) as MODITIME
+        from ST_PDMMYAV_S
+        <where>
+            <if test="prdtp != null">
+                and PRDTP = #{prdtp}
+            </if>
+            <if test="mnth != null">
+                and MNTH = #{mnth}
+            </if>
+            <if test="stcdList != null and stcdList.size() > 0">
+                and STCD in
+                <foreach collection="stcdList" open="(" close=")" item="stcd" separator=",">
+                    #{stcd}
+                </foreach>
+            </if>
+        </where>
+        order by STCD
+    </select>
+</mapper>

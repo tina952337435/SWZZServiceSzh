@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.swzzmode.ESSlpPlnlData">
+    <select id="selectList" resultType="swzzmodeserver.workserver.pojo.swzzmode.ESSlpPlnlPojo">
+        select * from ES_SLP_PLNL
+        <where>
+            <if test="TYPHOON_CODE != null and TYPHOON_CODE != ''">
+                and TYPHOON_CODE = #{TYPHOON_CODE}
+            </if>
+        </where>
+        order by SLP_ID
+    </select>
+    <select id="selectByTyphoon" resultType="swzzmodeserver.workserver.pojo.swzzmode.ESSlpPlnlPojo">
+        select * from ES_SLP_PLNL where TYPHOON_CODE = #{TYPHOON_CODE} and TYPE = #{TYPE}
+    </select>
+    <select id="selectOne" resultType="swzzmodeserver.workserver.pojo.swzzmode.ESSlpPlnlPojo">
+        select * from ES_SLP_PLNL where ID = #{ID}
+    </select>
+    <insert id="insertOne">
+        insert into ES_SLP_PLNL (ID, SLP_ID, TYPHOON_CODE, TYPHOON_NAME, TYPE, PLNL, MODITIME)
+        values (#{ID}, #{SLP_ID}, #{TYPHOON_CODE}, #{TYPHOON_NAME}, #{TYPE}, #{PLNL}, sysdate)
+    </insert>
+    <update id="updateOne">
+        update ES_SLP_PLNL
+        <set>
+            <if test="SLP_ID != null">SLP_ID = #{SLP_ID},</if>
+            <if test="TYPHOON_CODE != null">TYPHOON_CODE = #{TYPHOON_CODE},</if>
+            <if test="TYPHOON_NAME != null">TYPHOON_NAME = #{TYPHOON_NAME},</if>
+            <if test="TYPE != null">TYPE = #{TYPE},</if>
+            <if test="PLNL != null">PLNL = #{PLNL},</if>
+            MODITIME = sysdate
+        </set>
+        where ID = #{ID}
+    </update>
+    <delete id="deleteOne">
+        delete from ES_SLP_PLNL where ID = #{ID}
+    </delete>
+</mapper>

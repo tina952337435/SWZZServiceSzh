@@ -182,4 +182,64 @@ public class apihelper {
         }
         return data;
     }
+
+    /**
+     * 发送 https POST 请求（忽略自签证书），用于访问内网视频平台等自签 https 接口
+     *
+     * @param url       访问地址
+     * @param parmasMap 请求体（JSON 字符串）
+     * @param header    请求头
+     */
+    public static String apiposthttps(String url, String parmasMap, HashMap<String, Object> header) throws Exception {
+        String data = null;
+        SSLContext sslContext = SSLContext.getInstance("TLS");
+        sslContext.init(null, new TrustManager[] { new X509TrustManager() {
+            public void checkClientTrusted(X509Certificate[] chain, String authType) {
+            }
+
+            public void checkServerTrusted(X509Certificate[] chain, String authType) {
+            }
+
+            public X509Certificate[] getAcceptedIssuers() {
+                return null;
+            }
+        } }, null);
+
+        CloseableHttpClient httpClient = HttpClients.custom()
+                .setSSLContext(sslContext)
+                .setSSLHostnameVerifier(NoopHostnameVerifier.INSTANCE)
+                .build();
+
+        HttpPost httpPost = new HttpPost(url);
+        httpPost.setConfig(REQUEST_CONFIG);
+        if (header != null) {
+            header.forEach((key, value) -> httpPost.addHeader(key, value.toString()));
+        }
+        try {
+            StringEntity entity = new StringEntity(parmasMap, "UTF-8");
+            httpPost.setEntity(entity);
+            CloseableHttpResponse response = httpClient.execute(httpPost);
+            try {
+                HttpEntity entityResult = response.getEntity();
+                if (entityResult != null) {
+                    data = EntityUtils.toString(entityResult);
+                    return data;
+                }
+                return data;
+            } catch (Exception e) {
+                e.printStackTrace();
+            } finally {
+                response.close();
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        } finally {
+            try {
+                httpClient.close();
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        }
+        return data;
+    }
 }

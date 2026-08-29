@@ -325,84 +325,82 @@ public class ES_TIDALFORECASTController {
 
         // 3. 构建起始和结束时间 (今天的具体时刻)
         // 原代码: LocalTime.of(10, 20) -> 现代码: today.atTime(10, 20)
-        LocalDateTime start1 = today.atTime(10, 20);
-        LocalDateTime end1 = today.atTime(12, 30);
+        LocalDateTime start1 = today.atTime(10, 05);
+        LocalDateTime end1 = today.atTime(10, 30);
 
-        LocalDateTime start2 = today.atTime(15, 20);
-        LocalDateTime end2 = today.atTime(16, 30);
+        LocalDateTime start2 = today.atTime(15, 05);
+        LocalDateTime end2 = today.atTime(15, 30);
 
         // 4. 判断逻辑保持不变 (LocalDateTime 也支持 isBefore 和 isAfter)
         boolean inFirstRange = !now.isBefore(start1) && !now.isAfter(end1);
         boolean inSecondRange = !now.isBefore(start2) && !now.isAfter(end2);
-        // if (
-        // inFirstRange || inSecondRange||bpPojo.getSttp()!=null
-        // ) {
-        // System.out.println("当前时间在 10:20 到 12:30 之间（含边界）");
-        new javalog().writelog("读取网波公司预报高低潮时间在允许的时间段内", filePathName);
-        // 格式化输出
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+        if (inFirstRange || inSecondRange || bpPojo.getSttp() != null) {
+            // System.out.println("当前时间在 10:20 到 12:30 之间（含边界）");
+            new javalog().writelog("读取网波公司预报高低潮时间在允许的时间段内", filePathName);
+            // 格式化输出
+            DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-        List<String> stcdList = Arrays.asList("SW63401500,SW63401750,SW63401100,SW63405800".split(","));
-        List<String> stnmList = Arrays.asList("黄浦公园,吴淞口,米市渡,芦潮港".split(","));
+            List<String> stcdList = Arrays.asList("SW63401500,SW63401750,SW63401100,SW63405800".split(","));
+            List<String> stnmList = Arrays.asList("黄浦公园,吴淞口,米市渡,芦潮港".split(","));
 
-        List<ES_TIDALFORECASTPojo> listGCALL = new ArrayList<>();
-        for (int num = 0; num < stcdList.size(); num++) {
-            String stcd = stcdList.get(num);
-            String stnm = stnmList.get(num);
-            List<String> stcdListDan = Arrays.asList(stcd.split(","));
-            List<ES_TIDALFORECASTPojo> listFast = data.selectMaxFast(stcd, null, null);// 最新的时间
-            if (listFast.size() > 0) {
-                String fastTM = listFast.get(0).getTM();
-                if (bpPojo.getStartdate() != null) {
-                    fastTM = bpPojo.getStartdate();
+            List<ES_TIDALFORECASTPojo> listGCALL = new ArrayList<>();
+            for (int num = 0; num < stcdList.size(); num++) {
+                String stcd = stcdList.get(num);
+                String stnm = stnmList.get(num);
+                List<String> stcdListDan = Arrays.asList(stcd.split(","));
+                List<ES_TIDALFORECASTPojo> listFast = data.selectMaxFast(stcd, null, null);// 最新的时间
+                if (listFast.size() > 0) {
+                    String fastTM = listFast.get(0).getTM();
+                    if (bpPojo.getStartdate() != null) {
+                        fastTM = bpPojo.getStartdate();
+                    }
+                    LocalDateTime time = LocalDateTime.parse(fastTM, formatter);
+                    LocalDateTime newTime = time.plusSeconds(1);
+                    String stime = newTime.format(formatter);
+                    String etime = time.plusDays(5).format(formatter);// 加上5天
+                    List<TB_TIDE_HIGHLOWPojo> listData = tb_tide_highlowData.selectList(stcdListDan, stime, etime);
+                    ObjectMapper objectMapper = new ObjectMapper();
+                    try {
+                        String jsonString = objectMapper.writeValueAsString(listData);
+                        new javalog().writelog(stnm + "站（" + stcd + "）TB_TIDE_HIGHLOW表开始时间:" + stime + " 结束时间:" + etime
+                                + " 查询结果：" + jsonString, filePathName);
+                    } catch (JsonProcessingException ex) {
+                        new javalog().writelog(stnm + "站（" + stcd + "）listData转化报错了************", filePathName);
+                    }
+
+                    List<TB_TIDE_HIGHLOWPojo> listFour = new ArrayList<>();
+                    String ybtm = stime;
+                    listFour = listData;
+                    List<ES_TIDALFORECASTPojo> listGC = new ArrayList<>();
+                    String finalYbtm = ybtm;
+                    listFour.forEach(u -> {
+                        ES_TIDALFORECASTPojo pojo = new ES_TIDALFORECASTPojo();
+                        pojo.setSTCD(stcd);
+                        pojo.setSTNM(stnm);
+                        pojo.setTM(u.getDt_timeforecast());
+                        pojo.setYBTM(finalYbtm);
+                        pojo.setFTM(now.format(formatter));
+                        pojo.setTDZ(u.getNm_valueforecast());
+                        pojo.setZS(u.getNm_valueforecast() - u.getNm_valueastronomical());
+                        listGC.add(pojo);
+                        listGCALL.add(pojo);
+                    });
+
+                    int _index = addResult(listGC);
+                    new javalog().writelog(stnm + "站插入ES_TIDALFORECAST表数据行数" + _index, filePathName);
                 }
-                LocalDateTime time = LocalDateTime.parse(fastTM, formatter);
-                LocalDateTime newTime = time.plusSeconds(1);
-                String stime = newTime.format(formatter);
-                String etime = time.plusDays(5).format(formatter);// 加上5天
-                List<TB_TIDE_HIGHLOWPojo> listData = tb_tide_highlowData.selectList(stcdListDan, stime, etime);
-                ObjectMapper objectMapper = new ObjectMapper();
-                try {
-                    String jsonString = objectMapper.writeValueAsString(listData);
-                    new javalog().writelog(stnm + "站（" + stcd + "）TB_TIDE_HIGHLOW表开始时间:" + stime + " 结束时间:" + etime
-                            + " 查询结果：" + jsonString, filePathName);
-                } catch (JsonProcessingException ex) {
-                    new javalog().writelog(stnm + "站（" + stcd + "）listData转化报错了************", filePathName);
-                }
-
-                List<TB_TIDE_HIGHLOWPojo> listFour = new ArrayList<>();
-                String ybtm = stime;
-                listFour = listData;
-                List<ES_TIDALFORECASTPojo> listGC = new ArrayList<>();
-                String finalYbtm = ybtm;
-                listFour.forEach(u -> {
-                    ES_TIDALFORECASTPojo pojo = new ES_TIDALFORECASTPojo();
-                    pojo.setSTCD(stcd);
-                    pojo.setSTNM(stnm);
-                    pojo.setTM(u.getDt_timeforecast());
-                    pojo.setYBTM(finalYbtm);
-                    pojo.setFTM(now.format(formatter));
-                    pojo.setTDZ(u.getNm_valueforecast());
-                    pojo.setZS(u.getNm_valueforecast() - u.getNm_valueastronomical());
-                    listGC.add(pojo);
-                    listGCALL.add(pojo);
-                });
-
-                int _index = addResult(listGC);
-                new javalog().writelog(stnm + "站插入ES_TIDALFORECAST表数据行数" + _index, filePathName);
             }
-        }
 
-        if (listGCALL.size() > 0) {
-            return new ResultUtils<>(listGCALL, "操作成功", true, listGCALL.size(), watch.getTime());
+            if (listGCALL.size() > 0) {
+                return new ResultUtils<>(listGCALL, "操作成功", true, listGCALL.size(), watch.getTime());
+            } else {
+                return new ResultUtils<>(listGCALL, "操作成功", false, listGCALL.size(), watch.getTime());
+            }
         } else {
-            return new ResultUtils<>(listGCALL, "操作成功", false, listGCALL.size(), watch.getTime());
+            new javalog().writelog("读取网波公司预报高低潮时间还未到", filePathName);
+            return new ResultUtils<>(new ArrayList<>(), "操作成功", false, 0,
+                    watch.getTime());
         }
-        // }else {
-        // new javalog().writelog("读取网波公司预报高低潮时间还未到",filePathName);
-        // return new ResultUtils<>(new ArrayList<>(), "操作成功", false,0,
-        // watch.getTime());
-        // }
     }
 
     public Integer addResult(List<ES_TIDALFORECASTPojo> bpPojo) {

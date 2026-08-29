@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.swzzrtsq.MyvideoData">
+
+    <select id="selectList" resultType="swzzmodeserver.workserver.pojo.swzzrtsq.MyvideoPojo">
+        select A.* from "MYVIDEO" A
+        <where>
+            <if test="key != null and key != ''">
+                and NAME like concat('%',concat(#{key},'%'))
+            </if>
+            <if test="picshow != null and picshow != ''">
+                and PICSHOW = #{picshow}
+            </if>
+            <if test="stcd != null and stcd != ''">
+                and (id = #{stcd} or pid= #{stcd})
+            </if>
+        </where>
+        order by ORDERBYID
+        <if test="startindex != null and pagesize != null">
+            limit #{startindex},#{pagesize}
+        </if>
+    </select>
+
+    <select id="selectCount" resultType="integer">
+        select count(1) from "MYVIDEO"
+        <where>
+            <if test="key != null and key != ''">
+                and NAME like concat('%',concat(#{key},'%'))
+            </if>
+            <if test="picshow != null and picshow != ''">
+                and PICSHOW = #{picshow}
+            </if>
+        </where>
+    </select>
+
+    <insert id="insertOne" parameterType="swzzmodeserver.workserver.pojo.swzzrtsq.MyvideoPojo">
+        insert into "MYVIDEO"
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="ID != null and ID != ''">ID,</if>
+            <if test="NAME != null and NAME != ''">NAME,</if>
+            <if test="CITYNAME != null and CITYNAME != ''">CITYNAME,</if>
+            <if test="LGTD != null and LGTD != ''">LGTD,</if>
+            <if test="LTTD != null and LTTD != ''">LTTD,</if>
+            <if test="USERNAME != null and USERNAME != ''">USERNAME,</if>
+            <if test="PWD != null and PWD != ''">PWD,</if>
+            <if test="IP != null and IP != ''">IP,</if>
+            <if test="STREAMTYPE != null and STREAMTYPE != ''">STREAMTYPE,</if>
+            <if test="CHANNELS != null and CHANNELS != ''">CHANNELS,</if>
+            <if test="FLAG != null and FLAG != ''">FLAG,</if>
+            <if test="PORT != null and PORT != ''">PORT,</if>
+            <if test="PID != null and PID != ''">PID,</if>
+            <if test="PICSHOW != null and PICSHOW != ''">PICSHOW,</if>
+            <if test="ORDERBYID != null and ORDERBYID != ''">ORDERBYID,</if>
+            <if test="PTZIP != null and PTZIP != ''">PTZIP,</if>
+            <if test="PTZPORT != null and PTZPORT != ''">PTZPORT,</if>
+            <if test="PTZSHOW != null and PTZSHOW != ''">PTZSHOW,</if>
+            <if test="SERIAL != null and SERIAL != ''">SERIAL,</if>
+        </trim>
+        values
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="ID != null and ID != ''">#{ID},</if>
+            <if test="NAME != null and NAME != ''">#{NAME},</if>
+            <if test="CITYNAME != null and CITYNAME != ''">#{CITYNAME},</if>
+            <if test="LGTD != null and LGTD != ''">#{LGTD},</if>
+            <if test="LTTD != null and LTTD != ''">#{LTTD},</if>
+            <if test="USERNAME != null and USERNAME != ''">#{USERNAME},</if>
+            <if test="PWD != null and PWD != ''">#{PWD},</if>
+            <if test="IP != null and IP != ''">#{IP},</if>
+            <if test="STREAMTYPE != null and STREAMTYPE != ''">#{STREAMTYPE},</if>
+            <if test="CHANNELS != null and CHANNELS != ''">#{CHANNELS},</if>
+            <if test="FLAG != null and FLAG != ''">#{FLAG},</if>
+            <if test="PORT != null and PORT != ''">#{PORT},</if>
+            <if test="PID != null and PID != ''">#{PID},</if>
+            <if test="PICSHOW != null and PICSHOW != ''">#{PICSHOW},</if>
+            <if test="ORDERBYID != null and ORDERBYID != ''">#{ORDERBYID},</if>
+            <if test="PTZIP != null and PTZIP != ''">#{PTZIP},</if>
+            <if test="PTZPORT != null and PTZPORT != ''">#{PTZPORT},</if>
+            <if test="PTZSHOW != null and PTZSHOW != ''">#{PTZSHOW},</if>
+            <if test="SERIAL != null and SERIAL != ''">#{SERIAL},</if>
+        </trim>
+    </insert>
+
+    <update id="updateOne" parameterType="swzzmodeserver.workserver.pojo.swzzrtsq.MyvideoPojo">
+        update "MYVIDEO"
+        <set>
+            <if test="NAME != null">NAME = #{NAME},</if>
+            <if test="CITYNAME != null">CITYNAME = #{CITYNAME},</if>
+            <if test="LGTD != null">LGTD = #{LGTD},</if>
+            <if test="LTTD != null">LTTD = #{LTTD},</if>
+            <if test="USERNAME != null">USERNAME = #{USERNAME},</if>
+            <if test="PWD != null">PWD = #{PWD},</if>
+            <if test="IP != null">IP = #{IP},</if>
+            <if test="STREAMTYPE != null">STREAMTYPE = #{STREAMTYPE},</if>
+            <if test="CHANNELS != null">CHANNELS = #{CHANNELS},</if>
+            <if test="FLAG != null">FLAG = #{FLAG},</if>
+            <if test="PORT != null">PORT = #{PORT},</if>
+            <if test="PID != null">PID = #{PID},</if>
+            <if test="PICSHOW != null">PICSHOW = #{PICSHOW},</if>
+            <if test="ORDERBYID != null">ORDERBYID = #{ORDERBYID},</if>
+            <if test="PTZIP != null">PTZIP = #{PTZIP},</if>
+            <if test="PTZPORT != null">PTZPORT = #{PTZPORT},</if>
+            <if test="PTZSHOW != null">PTZSHOW = #{PTZSHOW},</if>
+            <if test="SERIAL != null">SERIAL = #{SERIAL},</if>
+        </set>
+        where ID = #{ID}
+    </update>
+
+    <delete id="deleteOne">
+        delete from "MYVIDEO" where ID = #{ID}
+    </delete>
+</mapper>

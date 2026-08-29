@@ -1241,7 +1241,7 @@ public class ES_ZHANDIANDATAServiceImpl implements ES_ZHANDIANDATAService {
                 stnm = gcdatatype;
                 new javalog().writelog("苏州河泵站采用放江量", filePathName, "SWZZServiceFangjiang");
                 // 放江量
-                List<ES_PUMP_RPojo> listPumpData = es_pump_rData.selectListNew(null, startdate, null);
+                List<ES_PUMP_RPojo> listPumpData = es_pump_rData.selectListNew(null, startdate, enddate);
                 System.err.println("放江量数据长度：" + listPumpData.size());
                 new javalog().writelog("放江量数据长度：" + listPumpData.size(), filePathName, "SWZZServiceFangjiang");
                 // 放江量
@@ -2669,13 +2669,20 @@ public class ES_ZHANDIANDATAServiceImpl implements ES_ZHANDIANDATAService {
 
     @Override
     public Integer ModifyGCSSLLAREAGCGZ_SZHFJL(String solutionid, String stime, String etime) {
+        long t0 = System.currentTimeMillis();
+
         // 查询最新的放江量
-        List<ES_PUMP_RPojo> listPumpData = es_pump_rData.selectListNew(null, stime, null);
+        long t1 = System.currentTimeMillis();
+        List<ES_PUMP_RPojo> listPumpData = es_pump_rData.selectListNew(null, stime, etime);
+        long t2 = System.currentTimeMillis();
+        System.out.println("[SZHFJL] 1.查放江量 selectListNew 耗时=" + (t2 - t1) + "ms, 条数=" + listPumpData.size());
         if (listPumpData.size() == 0) {
             return 0;
         }
 
         List<ES_PUMP_BPojo> listG = es_pump_bData.selectList(null, null, null);
+        long t3 = System.currentTimeMillis();
+        System.out.println("[SZHFJL] 2.查泵站 selectList 耗时=" + (t3 - t2) + "ms, 条数=" + listG.size());
         Set<String> stcdSet = listG.stream().map(ES_PUMP_BPojo::getZHANID).collect(Collectors.toSet());
 
         // // 预索引：listZhanData 按 trim 后的 ZHANID 分组，O(N) 建索引 + O(1) 查找
@@ -2730,6 +2737,8 @@ public class ES_ZHANDIANDATAServiceImpl implements ES_ZHANDIANDATAService {
             e.printStackTrace();
             return 0;
         }
+        long t4 = System.currentTimeMillis();
+        System.out.println("[SZHFJL] 3.生成时间序列 耗时=" + (t4 - t3) + "ms, 待入库条数=" + listZhanDatanew.size());
 
         // 分批入库，避免一次性 MERGE 数据量过大
         int num = 0;
@@ -2738,6 +2747,8 @@ public class ES_ZHANDIANDATAServiceImpl implements ES_ZHANDIANDATAService {
         if (listZhanDatanew.size() % batchSize != 0) {
             number = number + 1;
         }
+        long t5 = System.currentTimeMillis();
+        long maxBatch = 0;
         for (int i = 0; i < number; i++) {
             List<ES_ZHANDIANDATAPojo> batch;
             if (i == number - 1) {
@@ -2745,8 +2756,20 @@ public class ES_ZHANDIANDATAServiceImpl implements ES_ZHANDIANDATAService {
             } else {
                 batch = listZhanDatanew.subList(batchSize * i, batchSize * (i + 1));
             }
+            long b0 = System.currentTimeMillis();
             num += data.updateALLME(batch);
+            long bCost = System.currentTimeMillis() - b0;
+            if (bCost > maxBatch) {
+                maxBatch = bCost;
+            }
+            if ((i + 1) % 20 == 0 || i == number - 1) {
+                System.out.println("[SZHFJL] 4.MERGE 第" + (i + 1) + "/" + number + "批完成, 本批" + batch.size()
+                        + "条, 累计耗时=" + (System.currentTimeMillis() - t5) + "ms, 单批最大=" + maxBatch + "ms");
+            }
         }
+        long t6 = System.currentTimeMillis();
+        System.out.println("[SZHFJL] 总耗时=" + (t6 - t0) + "ms, 其中入库=" + (t6 - t5) + "ms, 批次数=" + number
+                + ", 单批最大=" + maxBatch + "ms");
         return num;
     }
 

@@ -216,14 +216,16 @@ public class DocxReplaceUtil {
             picRun.addPicture(new java.io.ByteArrayInputStream(imageBytes),
                     getPictureType(imagePath), imagePath, maxWidthEMU, heightEMU);
 
-            // 添加换行和图片题注
-            XWPFRun breakRun = paragraph.createRun();
-            breakRun.addBreak();
+            // 添加换行和图片题注（caption 为空时不加，避免图片后出现空白行）
+            if (caption != null && !caption.isEmpty()) {
+                XWPFRun breakRun = paragraph.createRun();
+                breakRun.addBreak();
 
-            XWPFRun captionRun = paragraph.createRun();
-            captionRun.setText(caption != null ? caption : "");
-            captionRun.setFontSize(12);
-            captionRun.setFontFamily("仿宋_GB2312");
+                XWPFRun captionRun = paragraph.createRun();
+                captionRun.setText(caption);
+                captionRun.setFontSize(12);
+                captionRun.setFontFamily("仿宋_GB2312");
+            }
 
             return true;
         } catch (Exception e) {

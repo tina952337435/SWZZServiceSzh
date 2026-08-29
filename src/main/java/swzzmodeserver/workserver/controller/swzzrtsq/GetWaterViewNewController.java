@@ -12,6 +12,7 @@ import swzzmodeserver.workserver.pojo.swzzmode.DD_SOLUTIONPojo;
 import swzzmodeserver.workserver.pojo.swzzrtsq.*;
 import swzzmodeserver.workserver.server.swzzrtsq.GetWaterByGateServer;
 import swzzmodeserver.workserver.server.swzzrtsq.GetWaterViewNewServer;
+import swzzmodeserver.workserver.server.swzzrtsq.TideTjServer;
 import swzzmodeserver.tools.*;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
@@ -52,6 +53,8 @@ public class GetWaterViewNewController {
     private ST_STBPRP_B_QUData quData;
     @Autowired
     private GetWaterViewNewServer server;
+    @Autowired
+    private TideTjServer tideTjServer;
     @Autowired
     private RTSQST_STBPRP_BData stbprpBData;
     @Autowired
@@ -236,6 +239,31 @@ public class GetWaterViewNewController {
         } else {
             list = server.selectListByHisIsTime(stcdList, stime, etime, mtype);
         }
+        watch.stop();
+        if (list.size() > 0) {
+            return new ResultUtils<>(list, "操作成功", true, list.size(), watch.getTime());
+        } else {
+            return new ResultUtils<>(list, "操作成功", false, list.size(), watch.getTime());
+        }
+    }
+
+    // 潮位统计：站名、最高/最低潮位、平均高潮位、平均水位、警戒水位、超警幅度/次数/天数/时长、涨幅
+    @RequestMapping("/queryTideTj")
+    public ResultUtils queryTideTj(@RequestBody ColumnName param) {
+        StopWatch watch = new StopWatch();
+        watch.start();
+        Date date = new Date(new Date().getTime() - 24 * 60 * 60 * 1000);
+        String pid = "", stime = DateUtil.dateFormat(date, "yyyy-MM-dd HH:mm:ss"), etime = "";
+        if (null != param.getPid()) {
+            pid = param.getPid();
+        }
+        if (null != param.getStime()) {
+            stime = param.getStime();
+        }
+        if (null != param.getEtime()) {
+            etime = param.getEtime();
+        }
+        List<TideTjPojo> list = tideTjServer.selectTideTj(pid, stime, etime);
         watch.stop();
         if (list.size() > 0) {
             return new ResultUtils<>(list, "操作成功", true, list.size(), watch.getTime());

@@ -1,0 +1,29 @@
+package swzzmodeserver.workserver.pojo.swzzrtsq;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import lombok.Data;
+import org.springframework.stereotype.Component;
+
+/**
+ * 潮位统计结果对象
+ */
+@Component
+@Data
+@JsonInclude(JsonInclude.Include.NON_EMPTY)
+public class TideTjPojo {
+    private String STCD;      // 站码
+    private String STNM;      // 站名
+    private String BSNM;      // 流域名称
+    private Double MINZ;      // 最低潮水位
+    private String MINZTM;    // 最低潮水位出现时间
+    private Double MAXZ;      // 最高潮水位
+    private String MAXZTM;    // 最高潮水位出现时间
+    private Double AVGHZ;     // 平均高潮位
+    private Double AVGZ;      // 平均水位
+    private Double WRZ;       // 警戒水位
+    private Double WRZFD;     // 超警戒水位幅度
+    private Double ZF;        // 水位涨幅
+    private Integer WRZCS;    // 超警戒次数
+    private Integer WRZTS;    // 潮警天数
+    private Double WRZSC;     // 超警时长(小时)
+}

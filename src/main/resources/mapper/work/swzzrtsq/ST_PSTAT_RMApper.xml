@@ -362,4 +362,24 @@
             </if>
         </trim>
     </insert>
+
+    <!-- 批量 MERGE：原子 upsert，存在则覆盖、不存在则插入，基于联合主键 (STCD, IDTM, STTDRCD) -->
+    <insert id="upsertAll" parameterType="swzzmodeserver.workserver.pojo.swzzrtsq.ST_PSTAT_RPojo">
+        MERGE INTO ST_PSTAT_R t
+        USING (
+            <foreach collection="quPojo" item="pojo" separator=" UNION ALL ">
+                SELECT
+                    #{pojo.STCD, jdbcType=VARCHAR} AS STCD,
+                    #{pojo.IDTM, jdbcType=VARCHAR} AS IDTM,
+                    #{pojo.STTDRCD, jdbcType=VARCHAR} AS STTDRCD,
+                    #{pojo.ACCP, jdbcType=DOUBLE} AS ACCP
+                FROM DUAL
+            </foreach>
+        ) s ON (t.STCD = s.STCD AND t.IDTM = s.IDTM AND t.STTDRCD = s.STTDRCD)
+        WHEN MATCHED THEN UPDATE SET
+            ACCP = s.ACCP
+        WHEN NOT MATCHED THEN INSERT
+            (STCD, IDTM, STTDRCD, ACCP)
+            VALUES (s.STCD, s.IDTM, s.STTDRCD, s.ACCP)
+    </insert>
 </mapper>

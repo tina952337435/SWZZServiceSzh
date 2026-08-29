@@ -23,4 +23,52 @@
         WHEN MATCHED THEN UPDATE SET t.TDZ = s.TDZ
         WHEN NOT MATCHED THEN INSERT (STCD, TM, TDZ) VALUES (s.STCD, s.TM, s.TDZ)
     </insert>
+
+    <!-- 查询潮位分钟序列（高低潮识别用） -->
+    <select id="selectTideSeq" resultType="swzzmodeserver.workserver.pojo.swzzrtsq.ST_TIDE_RPojo">
+        select STCD, TM, TDZ from ST_TIDE_R
+        <where>
+            <if test="stcdList != null and stcdList.size() > 0">
+                and STCD in
+                <foreach collection="stcdList" open="(" close=")" item="stcd" separator=",">
+                    #{stcd}
+                </foreach>
+            </if>
+            <if test="stime != null and stime != ''">
+                <![CDATA[ and TM >= #{stime} ]]>
+            </if>
+            <if test="etime != null and etime != ''">
+                <![CDATA[ and TM <= #{etime} ]]>
+            </if>
+        </where>
+        order by TM asc
+    </select>
+
+    <!-- 查询潮位序列（含高低潮标记 HLTDMK） -->
+    <select id="selectTideList" resultType="swzzmodeserver.workserver.pojo.swzzrtsq.ST_TIDE_RPojo">
+        select STCD, TM, TDZ, AIRP, TDCHRCD, TDPTN, HLTDMK from ST_TIDE_R
+        <where>
+            <if test="stcdList != null and stcdList.size() > 0">
+                and STCD in
+                <foreach collection="stcdList" open="(" close=")" item="stcd" separator=",">
+                    #{stcd}
+                </foreach>
+            </if>
+            <if test="stime != null and stime != ''">
+                <![CDATA[ and TM >= #{stime} ]]>
+            </if>
+            <if test="etime != null and etime != ''">
+                <![CDATA[ and TM <= #{etime} ]]>
+            </if>
+        </where>
+        order by TM asc
+    </select>
+
+    <!-- 批量更新高低潮标记 HLTDMK（按 STCD+TM） -->
+    <update id="updateHltAll" parameterType="list">
+        <foreach collection="objList" item="obj" separator=";">
+            update ST_TIDE_R set HLTDMK = #{obj.HLTDMK}
+            where STCD = #{obj.STCD} and TM = #{obj.TM}
+        </foreach>
+    </update>
 </mapper>

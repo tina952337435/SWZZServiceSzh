@@ -81,6 +81,9 @@ public class SqkbServer {
             List<String> stcdList = quList.stream().map(ST_STBPRP_B_QUPojo::getSTCD).collect(Collectors.toList());
             // 1. 查询所有降雨数据
             List<ST_PPTN_RPojo> rainData = data.selectListByTime(stcdList, stime, etime, null);
+            System.out.println("[快报调试] stime=" + stime + " etime=" + etime
+                    + " 站点数=" + (stcdList != null ? stcdList.size() : 0)
+                    + " rainData记录数=" + (rainData != null ? rainData.size() : 0));
 
             // 2. 查询站点基础信息
             List<ST_STBPRP_BPojo> stationList = stationData.selectList(stcdList, null);
@@ -144,7 +147,7 @@ public class SqkbServer {
                 }
 
                 String barChartPath = SqkbChartUtils.generateStationRainChart(hourlyDataList,
-                        reportData.getMaxDrpStation(), chartSavePath);
+                        reportData.getMaxDrpStation(), chartSavePath, reportData.getStime(), reportData.getEtime());
                 if (barChartPath != null) {
                     reportData.setImage4Path(new File(barChartPath).getName());
                     String dateStr = formatTimeRangeStr(reportData.getStime());
@@ -706,7 +709,7 @@ public class SqkbServer {
                                 hourlyDataList.add(item);
                             }
                             return SqkbChartUtils.generateStationRainChart(hourlyDataList,
-                                    reportData.getMaxDrpStation(), chartSavePath);
+                                    reportData.getMaxDrpStation(), chartSavePath, reportData.getStime(), reportData.getEtime());
                         }
                     }
 
@@ -959,6 +962,8 @@ public class SqkbServer {
         report.setMaxDrpStationStcd(maxDrpStationStcd);
         report.setMaxDrpStation(maxDrpStation);
         report.setMaxDrp(df.format(maxDrp));
+        System.out.println("[快报调试] 最大站点=" + maxDrpStationStcd + "(" + maxDrpStation + ")"
+                + " maxDrp=" + df.format(maxDrp) + " 站点总数=" + stationSumMap.size());
 
         // 在所有站点中找最大60分钟降雨量（而非仅从最大累计雨量站中取）
         double globalMax60Drp = 0;
@@ -1560,7 +1565,9 @@ public class SqkbServer {
                 Calendar cal = Calendar.getInstance();
                 cal.setTime(currentTime);
 
-                // 取整到小时
+                // 减1秒后取整到小时：数据点 TM 代表"前5分钟"的降雨，
+                // 整点数据点（如 09:00:00）应归到前一个小时（08:00），规则">前一个小时 <= 后一个小时"
+                cal.add(Calendar.SECOND, -1);
                 cal.set(Calendar.MINUTE, 0);
                 cal.set(Calendar.SECOND, 0);
                 String hourKey = hourFormat.format(cal.getTime());
@@ -1581,6 +1588,7 @@ public class SqkbServer {
 
             Calendar endCal = Calendar.getInstance();
             endCal.setTime(sdf.parse(etime));
+            endCal.add(Calendar.SECOND, -1); // 减1秒，与数据汇总的取整规则一致
             endCal.set(Calendar.MINUTE, 0);
             endCal.set(Calendar.SECOND, 0);
 
@@ -1604,6 +1612,11 @@ public class SqkbServer {
 
         // 排序
         hourlyList.sort(Comparator.comparing(SqkbReportPojo.HourlyRainPojo::getTm));
+        System.out.println("[快报调试] 小时数据: 原始数据点=" + sortedData.size()
+                + " 小时数=" + hourlyList.size()
+                + " 有雨小时数=" + hourlyList.stream().filter(h -> h.getDrp() != null && h.getDrp() > 0).count()
+                + " 首条=" + (hourlyList.isEmpty() ? "" : hourlyList.get(0).getTm())
+                + " 末条=" + (hourlyList.isEmpty() ? "" : hourlyList.get(hourlyList.size() - 1).getTm()));
         return hourlyList;
     }
 
@@ -1694,7 +1707,7 @@ public class SqkbServer {
 
             if (!hourlyDataList.isEmpty()) {
                 String chartPath = SqkbChartUtils.generateStationRainChart(hourlyDataList, report.getMaxDrpStation(),
-                        tempDir);
+                        tempDir, report.getStime(), report.getEtime());
                 if (chartPath != null && new File(chartPath).exists()) {
                     chartPaths.add(chartPath);
                     addChartImageToWord(document, chartPath, report.getMaxDrpStation(), dateStr);

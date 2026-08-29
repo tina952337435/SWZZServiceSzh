@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.wds.DaydbData">
+    <select id="selectList" resultType="swzzmodeserver.workserver.pojo.wds.WdsStatPojo">
+        select TO_CHAR("SENID") as senid,
+               TO_CHAR("TIME",'YYYY-MM-DD HH24:MI:SS') as time,
+               "V" as v,
+               "AVGV" as avgv,
+               "MAXV" as maxv,
+               TO_CHAR("MAXT",'YYYY-MM-DD HH24:MI:SS') as maxt,
+               "MINV" as minv,
+               TO_CHAR("MINT",'YYYY-MM-DD HH24:MI:SS') as mint,
+               "S" as s,
+               "AVGS" as avgs,
+               "MAXS" as maxs,
+               "MINS" as mins,
+               TO_CHAR("EDITT",'YYYY-MM-DD HH24:MI:SS') as editt
+        from wds.daydb
+        <where>
+            <if test="senidList != null and senidList.size() > 0">
+                and "SENID" in
+                <foreach collection="senidList" open="(" close=")" item="senid" separator=",">
+                    #{senid}
+                </foreach>
+            </if>
+            <if test="stime != null and stime != ''">
+                <![CDATA[ and "TIME" >= to_date(#{stime},'YYYY-MM-DD HH24:MI:SS') ]]>
+            </if>
+            <if test="etime != null and etime != ''">
+                <![CDATA[ and "TIME" <= to_date(#{etime},'YYYY-MM-DD HH24:MI:SS') ]]>
+            </if>
+        </where>
+        order by "TIME" asc
+    </select>
+</mapper>

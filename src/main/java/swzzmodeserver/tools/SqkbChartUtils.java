@@ -172,7 +172,8 @@ public class SqkbChartUtils {
         }
     }
 
-    public static String generateStationRainChart(List<Map<String, Object>> rainData, String stationName, String saveDir) {
+    public static String generateStationRainChart(List<Map<String, Object>> rainData, String stationName, String saveDir,
+            String stime, String etime) {
         Map<String, Double> hourlyMap = new LinkedHashMap<>();
         for (Map<String, Object> record : rainData) {
             String tm = record.get("tm") != null ? record.get("tm").toString() : "";
@@ -193,10 +194,6 @@ public class SqkbChartUtils {
         }
 
         hourlyData.sort(Comparator.comparing(m -> m.get("tm").toString()));
-
-        // 获取时间范围
-        String stime = hourlyData.isEmpty() ? "" : hourlyData.get(0).get("tm").toString();
-        String etime = hourlyData.isEmpty() ? "" : hourlyData.get(hourlyData.size() - 1).get("tm").toString();
 
         String fileName = stationName.replaceAll("[^\\u4e00-\\u9fa5a-zA-Z0-9]", "_") + "_" + System.currentTimeMillis() + ".png";
         String savePath = saveDir + File.separator + fileName;
@@ -220,6 +217,8 @@ public class SqkbChartUtils {
             // 2. 准备数据
             String[] timeLabels = new String[hourlyData.size()];
             double[] rainValues = new double[hourlyData.size()];
+            // 记录每个小时数字已出现的次数，用于给跨天的同小时标签追加零宽字符，保证 columnKey 唯一
+            Map<String, Integer> hourCount = new HashMap<>();
 
             for (int i = 0; i < hourlyData.size(); i++) {
                 Map<String, Object> record = hourlyData.get(i);
@@ -230,9 +229,17 @@ public class SqkbChartUtils {
                 String day = tm.substring(8, 10);
                 String hour = tm.substring(11, 13);
                 if (i == 0 || "00".equals(hour)) {
+                    // 第一个点和换天（00时）显示日期+小时
                     timeLabels[i] = day + "日\n" + hour + "时";
                 } else {
-                    timeLabels[i] = hour;
+                    // 只显示小时数字，跨天同小时用零宽字符区分（显示上仍是"08"）
+                    int cnt = hourCount.getOrDefault(hour, 0);
+                    StringBuilder label = new StringBuilder(hour);
+                    for (int c = 0; c < cnt; c++) {
+                        label.append("​");
+                    }
+                    timeLabels[i] = label.toString();
+                    hourCount.put(hour, cnt + 1);
                 }
             }
 
@@ -776,6 +783,93 @@ public class SqkbChartUtils {
 
             BufferedImage image = chart.createBufferedImage(900, 500);
             String fileName = "water_multi_" + System.currentTimeMillis() + ".png";
+            File file = new File(saveDir, fileName);
+            if (!file.getParentFile().exists()) file.getParentFile().mkdirs();
+            ImageIO.write(image, "png", file);
+            return file.getAbsolutePath();
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    /**
+     * 生成日平均雨量柱状图（图1）
+     * @param dayAvgMap 日期 -> 日面雨量 Map<yyyy-MM-dd, 面雨量>，按日期升序
+     * @param saveDir   保存目录
+     * @return 图片路径
+     */
+    public static String generateDailyRainBarChart(Map<String, Double> dayAvgMap, String saveDir) {
+        try {
+            StandardChartTheme theme = new StandardChartTheme("CN");
+            theme.setExtraLargeFont(new Font("宋体", Font.BOLD, 16));
+            theme.setLargeFont(new Font("宋体", Font.BOLD, 14));
+            theme.setRegularFont(new Font("宋体", Font.PLAIN, 12));
+            ChartFactory.setChartTheme(theme);
+
+            // 构建数据集，X轴标签用"M月d日"，每隔5天显示一个标签（柱子全部显示）
+            DefaultCategoryDataset dataset = new DefaultCategoryDataset();
+            int idx = 0;
+            for (Map.Entry<String, Double> entry : dayAvgMap.entrySet()) {
+                String day = entry.getKey();
+                String label;
+                if (idx % 5 == 0) {
+                    if (day != null && day.length() >= 10) {
+                        int m = Integer.parseInt(day.substring(5, 7));
+                        int d = Integer.parseInt(day.substring(8, 10));
+                        label = m + "月" + d + "日";
+                    } else {
+                        label = day != null ? day : "";
+                    }
+                } else {
+                    // 用不同数量的空格保证 columnKey 唯一，显示为空白（避免空标签导致柱子覆盖）
+                    StringBuilder sb = new StringBuilder();
+                    for (int i = 0; i <= idx; i++) sb.append(" ");
+                    label = sb.toString();
+                }
+                double v = entry.getValue() != null ? entry.getValue() : 0.0;
+                dataset.addValue(v, "日雨量(mm)", label);
+                idx++;
+            }
+
+            JFreeChart chart = ChartFactory.createBarChart(
+                    "", "", "雨量(mm)", dataset,
+                    PlotOrientation.VERTICAL, false, true, false);
+
+            CategoryPlot plot = chart.getCategoryPlot();
+            chart.setBackgroundPaint(Color.WHITE);
+            plot.setBackgroundPaint(Color.WHITE);
+
+            // 柱子渲染
+            BarRenderer renderer = (BarRenderer) plot.getRenderer();
+            renderer.setSeriesPaint(0, new Color(0, 0, 255));  // #0000FF
+            renderer.setDrawBarOutline(false);
+            renderer.setShadowVisible(false);
+            renderer.setBarPainter(new StandardBarPainter());
+            // 每根柱子上标数字
+            renderer.setDefaultItemLabelsVisible(true);
+            renderer.setDefaultItemLabelGenerator(new StandardCategoryItemLabelGenerator("{2}", new DecimalFormat("0.0")));
+            renderer.setDefaultItemLabelFont(new Font("宋体", Font.PLAIN, 13));
+            renderer.setDefaultPositiveItemLabelPosition(new ItemLabelPosition(ItemLabelAnchor.OUTSIDE12, TextAnchor.BOTTOM_CENTER));
+
+            // 网格线
+            plot.setRangeGridlinesVisible(true);
+            plot.setRangeGridlinePaint(new Color(192, 192, 192));
+            plot.setDomainGridlinesVisible(false);
+
+            // 轴
+            CategoryAxis xAxis = plot.getDomainAxis();
+            xAxis.setCategoryLabelPositions(CategoryLabelPositions.STANDARD);
+            xAxis.setTickLabelFont(new Font("宋体", Font.PLAIN, 15));
+            // 放宽标签宽度限制，避免空格标签和"6月1日"被截断成省略号
+            xAxis.setMaximumCategoryLabelWidthRatio(10.0f);
+            xAxis.setMaximumCategoryLabelLines(2);
+            NumberAxis yAxis = (NumberAxis) plot.getRangeAxis();
+            yAxis.setTickLabelFont(new Font("宋体", Font.PLAIN, 15));
+            yAxis.setLabelFont(new Font("宋体", Font.PLAIN, 15));
+
+            BufferedImage image = chart.createBufferedImage(1200, 500);
+            String fileName = "daily_rain_bar_" + System.currentTimeMillis() + ".png";
             File file = new File(saveDir, fileName);
             if (!file.getParentFile().exists()) file.getParentFile().mkdirs();
             ImageIO.write(image, "png", file);

@@ -245,7 +245,7 @@
         select * from GETWATERVIEWPPTNR
         <where>
             <if test="stime != null and stime != ''">
-                <![CDATA[ and TM >= to_date(#{stime},'YYYY-MM-DD HH24:MI:SS') ]]>
+                <![CDATA[ and TM > to_date(#{stime},'YYYY-MM-DD HH24:MI:SS') ]]>
             </if>
             <if test="etime != null and etime != ''">
                 <![CDATA[ and TM <= to_date(#{etime},'YYYY-MM-DD HH24:MI:SS') ]]>
@@ -263,10 +263,10 @@
         </where>
     </select>
     <select id="queryHOURDRPList" resultType="swzzmodeserver.workserver.pojo.swzzrtsq.ST_PPTN_RPojo">
-        select stcd,max(stnm)stnm,max(lgtd)lgtd,max(lttd)lttd,sum(drp) drp,max(mtype) mtype,to_char(tm,'yyyy-MM-dd HH24')||':00:00' tm from GETWATERVIEWPPTNR
+        select stcd,max(stnm)stnm,max(lgtd)lgtd,max(lttd)lttd,sum(drp) drp,max(mtype) mtype,to_char(DATEADD(SECOND,-1,tm),'yyyy-MM-dd HH24')||':00:00' tm from GETWATERVIEWPPTNR
         <where>
             <if test="stime != null">
-                <![CDATA[ and TM >= to_date(#{stime},'YYYY-MM-DD HH24:MI:SS') ]]>
+                <![CDATA[ and TM > to_date(#{stime},'YYYY-MM-DD HH24:MI:SS') ]]>
             </if>
             <if test="etime != null">
                 <![CDATA[ and TM <= to_date(#{etime},'YYYY-MM-DD HH24:MI:SS') ]]>
@@ -281,13 +281,13 @@
                 and MTYPE = #{MTYPE}
             </if>
         </where>
-        group by stcd ,to_char(tm,'yyyy-MM-dd HH24')
+        group by stcd ,to_char(DATEADD(SECOND,-1,tm),'yyyy-MM-dd HH24')
     </select>
     <select id="queryDAYDRPList" resultType="swzzmodeserver.workserver.pojo.swzzrtsq.ST_PPTN_RPojo">
-        select stcd,max(stnm)stnm,max(lgtd)lgtd,max(lttd)lttd,sum(drp) drp,max(mtype) mtype,to_char(tm,'yyyy-MM-dd') tm from GETWATERVIEWPPTNR
+        select stcd,max(stnm)stnm,max(lgtd)lgtd,max(lttd)lttd,sum(drp) drp,max(mtype) mtype,to_char(DATEADD(SECOND,-1, DATEADD(HOUR,-8, tm)), 'yyyy-MM-dd') || ' 08:00:00' tm from GETWATERVIEWPPTNR
         <where>
             <if test="stime != null and stime != ''">
-                <![CDATA[ and TM >= to_date(#{stime},'YYYY-MM-DD HH24:MI:SS') ]]>
+                <![CDATA[ and TM > to_date(#{stime},'YYYY-MM-DD HH24:MI:SS') ]]>
             </if>
             <if test="etime != null and etime != ''">
                 <![CDATA[ and TM <= to_date(#{etime},'YYYY-MM-DD HH24:MI:SS') ]]>
@@ -301,35 +301,35 @@
             <if test="MTYPE != null and MTYPE != ''">
                 and MTYPE = #{MTYPE}
             </if>
-            group by stcd ,to_char(tm,'yyyy-MM-dd')
         </where>
+        group by stcd ,to_char(DATEADD(SECOND,-1, DATEADD(HOUR,-8, tm)), 'yyyy-MM-dd')
     </select>
     <select id="querySUMDRPList" resultType="swzzmodeserver.workserver.pojo.swzzrtsq.ST_PPTN_RPojo">
-        select stcd,max(stnm)stnm,max(lgtd)lgtd,max(lttd)lttd,sum(drp) drp,mtype,max(lgtd84)lgtd84,max(lttd84)lttd84,max(addvnm) as addvnm,max(tm) as tm from GETWATERVIEWPPTNR
-        <where>
-            <if test="stime != null and stime != ''">
-                <![CDATA[ and TM >= to_date(#{stime},'YYYY-MM-DD HH24:MI:SS') ]]>
-            </if>
-            <if test="etime != null and etime != ''">
-                <![CDATA[ and TM <= to_date(#{etime},'YYYY-MM-DD HH24:MI:SS') ]]>
-            </if>
-            <if test="listSTCD != null and listSTCD.size() > 0">
-                and STCD in
-                <foreach collection="listSTCD" open="(" close=")" item="STCD" separator=",">
-                    #{STCD}
-                </foreach>
-            </if>
-            <if test="MTYPE != null and MTYPE != ''">
-                and MTYPE = #{MTYPE}
-            </if>
-        </where>        
-        group by MTYPE,stcd
+        select r.STCD stcd, b.STNM stnm, b.LGTD lgtd, b.LTTD lttd, r.DRP drp, 'BX' mtype,
+               b.LGTD84 lgtd84, b.LTTD84 lttd84, b.ADDVNM addvnm, r.TM tm
+        from (
+            select /*+ INDEX(ST_PPTN_R IDX_ST_PPTN_R_TM_STCD_DRP) */ STCD, SUM(IFNULL(DRP,0)) DRP, MAX(TM) TM
+            from ST_PPTN_R
+            <where>
+                <if test="stime != null and stime != ''">
+                    <![CDATA[ and TM > to_date(#{stime},'YYYY-MM-DD HH24:MI:SS') ]]>
+                </if>
+                <if test="etime != null and etime != ''">
+                    <![CDATA[ and TM <= to_date(#{etime},'YYYY-MM-DD HH24:MI:SS') ]]>
+                </if>
+                <if test="MTYPE != null and MTYPE != ''">
+                    and 'BX' = #{MTYPE}
+                </if>
+            </where>
+            group by STCD
+        ) r
+        inner join ST_STBPRP_B b on r.STCD = b.STCD
     </select>
     <select id="queryMAXHOURDRPList" resultType="swzzmodeserver.workserver.pojo.swzzrtsq.ST_PPTN_RPojo">
-        select stcd,max(stnm) stnm,mtype,to_char(TM,'yyyy-MM-dd HH24')||':00:00' as TM,sum(drp) as drp from GETWATERVIEWPPTNR
+        select stcd,max(stnm) stnm,mtype,to_char(DATEADD(SECOND,-1,TM),'yyyy-MM-dd HH24')||':00:00' as TM,sum(drp) as drp from GETWATERVIEWPPTNR
         <where>
             <if test="stime != null and stime != ''">
-                <![CDATA[ and TM >= to_date(#{stime},'YYYY-MM-DD HH24:MI:SS') ]]>
+                <![CDATA[ and TM > to_date(#{stime},'YYYY-MM-DD HH24:MI:SS') ]]>
             </if>
             <if test="etime != null and etime != ''">
                 <![CDATA[ and TM <= to_date(#{etime},'YYYY-MM-DD HH24:MI:SS') ]]>
@@ -344,7 +344,7 @@
                 and MTYPE = #{MTYPE}
             </if>
         </where>
-        group by mtype,stcd,to_char(TM,'yyyy-MM-dd HH24')
+        group by mtype,stcd,to_char(DATEADD(SECOND,-1,TM),'yyyy-MM-dd HH24')
         order by drp desc
     </select>
     <select id="queryDANZHANDRPList" resultType="swzzmodeserver.workserver.pojo.swzzrtsq.ST_PPTN_RPojo">

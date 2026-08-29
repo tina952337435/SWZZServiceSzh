@@ -190,13 +190,13 @@
             <artifactId>dom4j</artifactId>
             <version>1.6.1</version>
         </dependency>
-        <!--devtools热部署-->
+        <!--devtools热部署（已禁用：会导致 classloader 缓存错乱，运行报 ClassNotFoundException）
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-devtools</artifactId>
             <optional>true</optional>
             <scope>true</scope>
-        </dependency>
+        </dependency>-->
         <!--fastjson数据配置start-->
         <dependency>
             <groupId>com.alibaba</groupId>

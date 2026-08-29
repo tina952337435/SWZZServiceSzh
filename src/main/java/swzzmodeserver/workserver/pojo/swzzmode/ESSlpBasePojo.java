@@ -25,6 +25,17 @@ public class ESSlpBasePojo {
     private Double FORMULA_A;   // 库容公式系数a (y=ax²+bx+c)
     private Double FORMULA_B;   // 系数b
     private Double FORMULA_C;   // 系数c
+    private Double XJJ_KR;      // 警戒水位对应库容
+    private Double BZ_KR;       // 保证水位对应库容
     private String REMARK;      // 备注
     private String MODITIME;    // 修改时间
+    private Double PLNL;        // 排涝能力
+    private String MXSW_ID;     // 与模型关联的水位id
+    private String MXKR_ID;     // 与模型关联的库容id
+    private Double JLXS1;       // 径流系数1
+    private Double JLXS2;       // 径流系数2
+    private String BYZD1;       // 备用字段1
+    private String BYZD2;       // 备用字段2
+    private Double LGTD;        // 经度
+    private Double LTTD;        // 纬度
 }

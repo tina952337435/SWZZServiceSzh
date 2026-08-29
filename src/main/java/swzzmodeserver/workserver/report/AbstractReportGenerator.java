@@ -209,11 +209,13 @@ public abstract class AbstractReportGenerator implements IReportGenerator {
         private String reportDate;
         private java.util.Map<String, String> placeholders;
         private java.util.List<String[]> tableData;
+        private java.util.List<String[]> table2Data;
         private java.util.Map<String, ImageInfo> images;
 
         public ReportData() {
             this.placeholders = new java.util.LinkedHashMap<>();
             this.tableData = new java.util.ArrayList<>();
+            this.table2Data = new java.util.ArrayList<>();
             this.images = new java.util.LinkedHashMap<>();
         }
 
@@ -227,6 +229,8 @@ public abstract class AbstractReportGenerator implements IReportGenerator {
         public void setPlaceholders(java.util.Map<String, String> placeholders) { this.placeholders = placeholders; }
         public java.util.List<String[]> getTableData() { return tableData; }
         public void setTableData(java.util.List<String[]> tableData) { this.tableData = tableData; }
+        public java.util.List<String[]> getTable2Data() { return table2Data; }
+        public void setTable2Data(java.util.List<String[]> table2Data) { this.table2Data = table2Data; }
         public java.util.Map<String, ImageInfo> getImages() { return images; }
         public void setImages(java.util.Map<String, ImageInfo> images) { this.images = images; }
 

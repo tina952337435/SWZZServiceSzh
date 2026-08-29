@@ -964,9 +964,6 @@ public class ST_PPTN_RController {
             mList.forEach(u -> {
                 ST_STBPRP_BPojo matched = baseInfoMap.get(u.getSTCD());
                 if (matched != null) {
-                    new javalog().writelog("matched的值：" + matched, templatefilepath, "ylTest");
-
-                    // System.out.print("matched的值：" + matched);
                     u.setRVNM(matched.getRVNM());
                     u.setHNNM(matched.getHNNM());
                     u.setBSNM(matched.getBSNM());
@@ -976,6 +973,9 @@ public class ST_PPTN_RController {
                 }
             });
         }
+        // SQL 已改为全站聚合，这里按请求的站码过滤
+        java.util.Set<String> requestStcdSet = new java.util.HashSet<>(stcdList);
+        mList = mList.stream().filter(x -> requestStcdSet.contains(x.getSTCD())).collect(toList());
         watch.stop();
         if (mList.size() > 0) {
             return new ResultUtils<>(mList, "操作成功", true, mList.size(), watch.getTime());
@@ -1015,6 +1015,10 @@ public class ST_PPTN_RController {
             mList = data.queryHOURDRPList(stime, etime, ADMAUTH, stcdList);
         } else if (pathname.equals("SUM")) {
             mList = data.querySUMDRPList(stime, etime, ADMAUTH, stcdList);
+            if (stcdList != null && stcdList.size() > 0) {
+                java.util.Set<String> stcdSet = new java.util.HashSet<>(stcdList);
+                mList = mList.stream().filter(x -> stcdSet.contains(x.getSTCD())).collect(toList());
+            }
         } else {
             mList = data.queryDRPList(stime, etime, ADMAUTH, stcdList);
         }
@@ -1161,17 +1165,26 @@ public class ST_PPTN_RController {
                 String finalADMAUTH = ADMAUTH;
                 List<ST_PPTN_RPojo> stPptnRPojoList = data.querySUMDRPList(finalStime, finalEtime, finalADMAUTH, null);
 
-                // 统计所有片区站码，查询小时雨量用于滑动窗口计算
+                // 统计所有片区站码
                 List<String> allStcdList = stBprpBquList.stream()
                         .map(ST_STBPRP_B_QUPojo::getSTCD)
                         .filter(Objects::nonNull)
                         .distinct()
                         .collect(Collectors.toList());
-                List<ST_PPTN_RPojo> hourRainList = data.queryHOURDRPList(finalStime, finalEtime, finalADMAUTH,
-                        allStcdList);
+
+                // 分批并行查询5分钟雨量数据（用于60min滑动窗口 + totalDrp）
+                int batchSize = 50;
+                List<List<String>> batches = new ArrayList<>();
+                for (int i = 0; i < allStcdList.size(); i += batchSize) {
+                    batches.add(allStcdList.subList(i, Math.min(i + batchSize, allStcdList.size())));
+                }
+                List<ST_PPTN_RPojo> rainData5min = batches.parallelStream()
+                        .flatMap(batch -> data.selectListByTimeNull(batch, finalStime, finalEtime, null).stream())
+                        .collect(Collectors.toList());
+
                 List<ST_STBPRP_BPojo> stationInfoList = stbprpBData.selectList(allStcdList, null);
-                MaxRainResultPojo maxRainResult = pptnServer.calculateMaxSlidingRain(hourRainList, stationInfoList,
-                        finalStime, finalEtime);
+                MaxRainResultPojo maxRainResult = pptnServer.calculateMaxSlidingRain(rainData5min,
+                        stationInfoList, finalStime, finalEtime);
                 // 构建 STCD → StationItem 快速查找 Map
                 Map<String, MaxRainResultPojo.StationItem> stationItemMap = new HashMap<>();
                 if (maxRainResult.getStations() != null) {
@@ -1180,6 +1193,21 @@ public class ST_PPTN_RController {
                     }
                 }
 
+                // 构建片区 → 站点列表映射（用于面平均滑动窗口计算）
+                Map<String, List<String>> areaStationsMap = new HashMap<>();
+                for (ST_STBPRP_B_TREEPojo treeNode : treePojoList) {
+                    List<String> nodeStcdList = stBprpBquList.stream()
+                            .filter(o -> o.getPID().equals(treeNode.getID()))
+                            .map(ST_STBPRP_B_QUPojo::getSTCD)
+                            .filter(Objects::nonNull)
+                            .collect(Collectors.toList());
+                    areaStationsMap.put(treeNode.getID(), nodeStcdList);
+                }
+
+                // 计算各片区面平均滑动窗口最大雨量
+                Map<String, List<MaxRainResultPojo.WindowRainInfo>> areaMaxMap = pptnServer
+                        .calculateAreaMaxSlidingRain(rainData5min, areaStationsMap, finalStime, finalEtime);
+
                 treePojoList.forEach(u -> {
                     // 查询配置的站码
                     List<ST_STBPRP_B_QUPojo> quList = stBprpBquList.stream().filter(o -> o.getPID().equals(u.getID()))
@@ -1187,6 +1215,19 @@ public class ST_PPTN_RController {
                     if (null != quList && quList.size() > 0) {
                         List<String> stcdList = quList.stream().map(item -> item.getSTCD())
                                 .collect(Collectors.toList());
+
+                        // 构建片区结果（无论有无降雨都返回）
+                        ST_PPTN_RPojo pojo = new ST_PPTN_RPojo();
+                        pojo.setADDVNM(u.getTITLE());
+                        pojo.setSTATIONCOUNT(stcdList.size());
+                        List<MaxRainResultPojo.StationItem> stationDetails = new ArrayList<>();
+                        for (String gStcd : stcdList) {
+                            MaxRainResultPojo.StationItem item = stationItemMap.get(gStcd);
+                            if (item != null) {
+                                stationDetails.add(item);
+                            }
+                        }
+                        pojo.setSTATIONLIST(stationDetails);
 
                         List<ST_PPTN_RPojo> mList = stPptnRPojoList.stream().filter(o -> {
                             boolean _flag = quList.stream().anyMatch(item -> {
@@ -1210,8 +1251,6 @@ public class ST_PPTN_RController {
                                     .max(Comparator.comparing(ST_PPTN_RPojo::getDRP))
                                     .orElse(null);
                             if (maxDrpPojo != null) {
-                                ST_PPTN_RPojo pojo = new ST_PPTN_RPojo();
-                                pojo.setADDVNM(u.getTITLE());
                                 // 找出最大累计雨量站的站点名称
                                 String maxStnm = quList.stream()
                                         .filter(q -> q.getSTCD().equals(maxDrpPojo.getSTCD()))
@@ -1220,12 +1259,15 @@ public class ST_PPTN_RController {
                                         .orElse("");
                                 pojo.setSTNM(maxStnm);
                                 pojo.setDRP(maxDrpPojo.getDRP());
-                                // 分组平均雨量
-                                Double avgDrp = mList.stream()
-                                        .filter(p -> p.getDRP() != null)
-                                        .mapToDouble(ST_PPTN_RPojo::getDRP)
-                                        .average()
-                                        .orElse(0.0);
+                                // 分组平均雨量（面平均：全部站点累计雨量 / 站点总数，无雨按0）
+                                double sumDrp = 0.0;
+                                for (String gStcd : stcdList) {
+                                    MaxRainResultPojo.StationItem item = stationItemMap.get(gStcd);
+                                    if (item != null && item.getTotalDrp() != null) {
+                                        sumDrp += item.getTotalDrp();
+                                    }
+                                }
+                                Double avgDrp = stcdList.isEmpty() ? 0.0 : sumDrp / stcdList.size();
                                 pojo.setDYP(Double.parseDouble(String.format("%.1f", avgDrp)));
 
                                 // 统计片区内各时段最大滑动雨量站点
@@ -1277,21 +1319,47 @@ public class ST_PPTN_RController {
                                         max24hDrp > 0 ? Double.parseDouble(String.format("%.1f", max24hDrp)) : null);
                                 pojo.setH24STNM(StringUtils.isNotEmpty(max24hStnm) ? max24hStnm : null);
 
-                                // 片区内站点数量
-                                pojo.setSTATIONCOUNT(stcdList.size());
-                                // 片区内各站点明细
-                                List<MaxRainResultPojo.StationItem> stationDetails = new ArrayList<>();
-                                for (String gStcd : stcdList) {
-                                    MaxRainResultPojo.StationItem item = stationItemMap.get(gStcd);
-                                    if (item != null) {
-                                        stationDetails.add(item);
-                                    }
+                                // 片区面平均滑动窗口最大雨量
+                                List<MaxRainResultPojo.WindowRainInfo> areaWindows = areaMaxMap.get(u.getID());
+                                if (areaWindows != null && areaWindows.size() == 5) {
+                                    pojo.setAREAMAX60MIN(areaWindows.get(0).getDrp() > 0
+                                            ? Double.parseDouble(String.format("%.1f", areaWindows.get(0).getDrp()))
+                                            : null);
+                                    pojo.setAREAMAX60MINSTIME(areaWindows.get(0).getStime());
+                                    pojo.setAREAMAX60MINETIME(areaWindows.get(0).getEtime());
+                                    pojo.setAREAMAX3H(areaWindows.get(1).getDrp() > 0
+                                            ? Double.parseDouble(String.format("%.1f", areaWindows.get(1).getDrp()))
+                                            : null);
+                                    pojo.setAREAMAX3HSTIME(areaWindows.get(1).getStime());
+                                    pojo.setAREAMAX3HETIME(areaWindows.get(1).getEtime());
+                                    pojo.setAREAMAX6H(areaWindows.get(2).getDrp() > 0
+                                            ? Double.parseDouble(String.format("%.1f", areaWindows.get(2).getDrp()))
+                                            : null);
+                                    pojo.setAREAMAX6HSTIME(areaWindows.get(2).getStime());
+                                    pojo.setAREAMAX6HETIME(areaWindows.get(2).getEtime());
+                                    pojo.setAREAMAX12H(areaWindows.get(3).getDrp() > 0
+                                            ? Double.parseDouble(String.format("%.1f", areaWindows.get(3).getDrp()))
+                                            : null);
+                                    pojo.setAREAMAX12HSTIME(areaWindows.get(3).getStime());
+                                    pojo.setAREAMAX12HETIME(areaWindows.get(3).getEtime());
+                                    pojo.setAREAMAX24H(areaWindows.get(4).getDrp() > 0
+                                            ? Double.parseDouble(String.format("%.1f", areaWindows.get(4).getDrp()))
+                                            : null);
+                                    pojo.setAREAMAX24HSTIME(areaWindows.get(4).getStime());
+                                    pojo.setAREAMAX24HETIME(areaWindows.get(4).getEtime());
                                 }
-                                pojo.setSTATIONLIST(stationDetails);
 
-                                userList.add(pojo);
                             }
                         }
+
+                        userList.add(pojo);
+                    } else {
+                        // 没有配置站点的片区，也返回（仅名称 + 站点数 0）
+                        ST_PPTN_RPojo pojo = new ST_PPTN_RPojo();
+                        pojo.setADDVNM(u.getTITLE());
+                        pojo.setSTATIONCOUNT(0);
+                        pojo.setSTATIONLIST(new ArrayList<>());
+                        userList.add(pojo);
                     }
 
                 });
@@ -1365,9 +1433,9 @@ public class ST_PPTN_RController {
                     // 4. 查询站点基础信息
                     List<ST_STBPRP_BPojo> stationInfoList = stbprpBData.selectList(allStcdList, null);
 
-                    // 5. 执行5分钟精度滑动窗口计算
-                    MaxRainResultPojo maxRainResult = pptnServer.calculateMaxSlidingRain(rainData, stationInfoList,
-                            finalStime, finalEtime);
+                    // 5. 执行滑动窗口计算（60min用5分钟数据，3h/6h/12h/24h用5分钟内存聚合的小时数据）
+                    MaxRainResultPojo maxRainResult = pptnServer.calculateMaxSlidingRain(rainData,
+                            stationInfoList, finalStime, finalEtime);
 
                     // 6. 构建 STCD → StationItem 快速查找 Map
                     Map<String, MaxRainResultPojo.StationItem> stationItemMap = new HashMap<>();
@@ -1376,6 +1444,21 @@ public class ST_PPTN_RController {
                             stationItemMap.put(item.getStcd(), item);
                         }
                     }
+
+                    // 6.1 构建片区 → 站点列表映射（用于面平均滑动窗口计算）
+                    Map<String, List<String>> areaStationsMap = new HashMap<>();
+                    for (ST_STBPRP_B_TREEPojo treeNode : treePojoList) {
+                        List<String> nodeStcdList = stBprpBquList.stream()
+                                .filter(o -> o.getPID().equals(treeNode.getID()))
+                                .map(ST_STBPRP_B_QUPojo::getSTCD)
+                                .filter(Objects::nonNull)
+                                .collect(Collectors.toList());
+                        areaStationsMap.put(treeNode.getID(), nodeStcdList);
+                    }
+
+                    // 6.2 计算各片区面平均滑动窗口最大雨量
+                    Map<String, List<MaxRainResultPojo.WindowRainInfo>> areaMaxMap = pptnServer
+                            .calculateAreaMaxSlidingRain(rainData, areaStationsMap, finalStime, finalEtime);
 
                     // 7. 按片区分组统计
                     treePojoList.forEach(u -> {
@@ -1386,18 +1469,27 @@ public class ST_PPTN_RController {
                             List<String> stcdList = quList.stream().map(item -> item.getSTCD())
                                     .collect(Collectors.toList());
 
-                            // 收集片区内有雨量数据的站点
-                            List<MaxRainResultPojo.StationItem> groupItems = new ArrayList<>();
+                            // 构建片区结果（无论有无降雨都返回）
+                            TreeGroupRainMaxPojo pojo = new TreeGroupRainMaxPojo();
+                            pojo.setAddvnm(u.getTITLE());
+                            pojo.setStationCount(stcdList.size());
+
+                            // 片区内各站点明细（含无雨站点）
+                            List<MaxRainResultPojo.StationItem> stationDetails = new ArrayList<>();
                             for (String gStcd : stcdList) {
                                 MaxRainResultPojo.StationItem item = stationItemMap.get(gStcd);
-                                if (item != null && item.getTotalDrp() != null && item.getTotalDrp() > 0) {
-                                    groupItems.add(item);
+                                if (item != null) {
+                                    stationDetails.add(item);
                                 }
                             }
+                            pojo.setStations(stationDetails);
+
+                            // 收集片区内有雨量数据的站点（用于汇总统计）
+                            List<MaxRainResultPojo.StationItem> groupItems = stationDetails.stream()
+                                    .filter(item -> item.getTotalDrp() != null && item.getTotalDrp() > 0)
+                                    .collect(Collectors.toList());
 
                             if (!groupItems.isEmpty()) {
-                                TreeGroupRainMaxPojo pojo = new TreeGroupRainMaxPojo();
-                                pojo.setAddvnm(u.getTITLE());
 
                                 // --- 累计雨量最大站 ---
                                 MaxRainResultPojo.StationItem maxTotalItem = groupItems.stream()
@@ -1409,11 +1501,15 @@ public class ST_PPTN_RController {
                                             Double.parseDouble(String.format("%.1f", maxTotalItem.getTotalDrp())));
                                 }
 
-                                // --- 分组平均雨量 ---
-                                Double avgDrp = groupItems.stream()
-                                        .mapToDouble(MaxRainResultPojo.StationItem::getTotalDrp)
-                                        .average()
-                                        .orElse(0.0);
+                                // --- 分组平均雨量（面平均：全部站点累计雨量 / 站点总数，无雨按0） ---
+                                double sumDrp = 0.0;
+                                for (String gStcd : stcdList) {
+                                    MaxRainResultPojo.StationItem item = stationItemMap.get(gStcd);
+                                    if (item != null && item.getTotalDrp() != null) {
+                                        sumDrp += item.getTotalDrp();
+                                    }
+                                }
+                                Double avgDrp = stcdList.isEmpty() ? 0.0 : sumDrp / stcdList.size();
                                 pojo.setAvgDrp(Double.parseDouble(String.format("%.1f", avgDrp)));
 
                                 // --- 片区内各时段最大滑动雨量站点 ---
@@ -1462,21 +1558,46 @@ public class ST_PPTN_RController {
                                         max24hDrp > 0 ? Double.parseDouble(String.format("%.1f", max24hDrp)) : null);
                                 pojo.setMax24hStnm(StringUtils.isNotEmpty(max24hStnm) ? max24hStnm : null);
 
-                                // 片区内站点数量
-                                pojo.setStationCount(stcdList.size());
-
-                                // --- 片区内各站点明细 ---
-                                List<MaxRainResultPojo.StationItem> stationDetails = new ArrayList<>();
-                                for (String gStcd : stcdList) {
-                                    MaxRainResultPojo.StationItem item = stationItemMap.get(gStcd);
-                                    if (item != null) {
-                                        stationDetails.add(item);
-                                    }
+                                // --- 片区面平均滑动窗口最大雨量 ---
+                                List<MaxRainResultPojo.WindowRainInfo> areaWindows = areaMaxMap.get(u.getID());
+                                if (areaWindows != null && areaWindows.size() == 5) {
+                                    pojo.setAreaMax60min(areaWindows.get(0).getDrp() > 0
+                                            ? Double.parseDouble(String.format("%.1f", areaWindows.get(0).getDrp()))
+                                            : null);
+                                    pojo.setAreaMax60minStime(areaWindows.get(0).getStime());
+                                    pojo.setAreaMax60minEtime(areaWindows.get(0).getEtime());
+                                    pojo.setAreaMax3h(areaWindows.get(1).getDrp() > 0
+                                            ? Double.parseDouble(String.format("%.1f", areaWindows.get(1).getDrp()))
+                                            : null);
+                                    pojo.setAreaMax3hStime(areaWindows.get(1).getStime());
+                                    pojo.setAreaMax3hEtime(areaWindows.get(1).getEtime());
+                                    pojo.setAreaMax6h(areaWindows.get(2).getDrp() > 0
+                                            ? Double.parseDouble(String.format("%.1f", areaWindows.get(2).getDrp()))
+                                            : null);
+                                    pojo.setAreaMax6hStime(areaWindows.get(2).getStime());
+                                    pojo.setAreaMax6hEtime(areaWindows.get(2).getEtime());
+                                    pojo.setAreaMax12h(areaWindows.get(3).getDrp() > 0
+                                            ? Double.parseDouble(String.format("%.1f", areaWindows.get(3).getDrp()))
+                                            : null);
+                                    pojo.setAreaMax12hStime(areaWindows.get(3).getStime());
+                                    pojo.setAreaMax12hEtime(areaWindows.get(3).getEtime());
+                                    pojo.setAreaMax24h(areaWindows.get(4).getDrp() > 0
+                                            ? Double.parseDouble(String.format("%.1f", areaWindows.get(4).getDrp()))
+                                            : null);
+                                    pojo.setAreaMax24hStime(areaWindows.get(4).getStime());
+                                    pojo.setAreaMax24hEtime(areaWindows.get(4).getEtime());
                                 }
-                                pojo.setStations(stationDetails);
 
-                                userList.add(pojo);
                             }
+
+                            userList.add(pojo);
+                        } else {
+                            // 没有配置站点的片区，也返回（仅名称 + 站点数 0）
+                            TreeGroupRainMaxPojo pojo = new TreeGroupRainMaxPojo();
+                            pojo.setAddvnm(u.getTITLE());
+                            pojo.setStationCount(0);
+                            pojo.setStations(new ArrayList<>());
+                            userList.add(pojo);
                         }
                     });
                 }
@@ -2271,7 +2392,7 @@ public class ST_PPTN_RController {
         List<String> stcdList = new ArrayList<>();
         if (null != param.getStcd()) {
             stcdListSW = Arrays.asList(param.getStcd().split(",")[0]);
-            stcdList = param.getStcd().split(",").length >= 1 ? Arrays.asList(param.getStcd().split(",")[1])
+            stcdList = param.getStcd().split(",").length >= 2 ? Arrays.asList(param.getStcd().split(",")[1])
                     : Arrays.asList("aaaaaaaaaaaaaa");
         }
         List<ST_PPTN_RPojo> mList = new ArrayList<>();
@@ -2604,7 +2725,7 @@ public class ST_PPTN_RController {
         // 3. 查询站点基础信息
         List<ST_STBPRP_BPojo> stationInfoList = stbprpBData.selectList(stcdList, null);
 
-        // 4. 执行滑动窗口计算（传入stime/etime用于重建5分钟网格）
+        // 4. 执行滑动窗口计算（60min用5分钟数据，3h/6h/12h/24h用5分钟内存聚合的小时数据）
         long calcStart = System.currentTimeMillis();
         MaxRainResultPojo result = pptnServer.calculateMaxSlidingRain(rainData, stationInfoList, stime, etime);
         long calcEnd = System.currentTimeMillis();

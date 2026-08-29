@@ -1051,4 +1051,64 @@ public class HuishuiApiService {
         }
         return listGetAreaXSLPojo;
     }
+
+    /**
+     * 调模型接口 GetTaskPreset 一次获取所有输出项的水位/蓄量（完整时间序列）
+     * @param stime 开始时间
+     * @param etime 结束时间
+     * @return Map<id, PresetItem>，type=1水位，type=14/15蓄量(需/1000000)
+     */
+    public Map<String, PresetItem> getTaskPreset(String stime, String etime) {
+        Map<String, PresetItem> resultMap = new HashMap<>();
+        try {
+            int hydroID = modeGetHydroSeriesList();
+            GetSubjectListPojo subjectListPojo = modelGetSubjectList();
+            String parmasMap = "{"
+                    + "\"sbjID\": " + subjectListPojo.getSbjID() + ","
+                    + "\"hydroID\": " + hydroID + ","
+                    + "\"version\": 1,"
+                    + "\"api\": \"GetTaskPreset\","
+                    + "\"startTM\": \"" + stime + "\","
+                    + "\"endTM\": \"" + etime + "\""
+                    + "}";
+            HashMap<String, Object> header = new HashMap<>();
+            header.put("Content-Type", "application/json;charset=UTF-8");
+            String result = apihelper.apipost(HuishuiApi, parmasMap, header);
+            ObjectMapper objectMapper = new ObjectMapper();
+            try {
+                JsonNode rootNode = objectMapper.readTree(result);
+                JsonNode results = rootNode.path("results");
+                if (results != null && results.isObject()) {
+                    Iterator<String> fieldNames = results.fieldNames();
+                    while (fieldNames.hasNext()) {
+                        String id = fieldNames.next();
+                        JsonNode item = results.path(id);
+                        PresetItem pi = new PresetItem();
+                        pi.type = item.path("type").asInt(0);
+                        JsonNode times = item.path("times");
+                        JsonNode vals = item.path("vals");
+                        if (times.isArray() && vals.isArray() && times.size() == vals.size()) {
+                            for (int i = 0; i < times.size(); i++) {
+                                pi.times.add(times.get(i).asText());
+                                pi.vals.add(vals.get(i).asDouble());
+                            }
+                            resultMap.put(id, pi);
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                System.out.println("调用" + parmasMap + "接口报错,接口返回结果是：" + result);
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return resultMap;
+    }
+
+    /** 模型输出项（含水时间序列） */
+    public static class PresetItem {
+        public int type;
+        public List<String> times = new ArrayList<>();
+        public List<Double> vals = new ArrayList<>();
+    }
 }

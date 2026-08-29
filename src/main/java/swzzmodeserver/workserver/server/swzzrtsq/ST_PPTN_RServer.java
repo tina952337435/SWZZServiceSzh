@@ -241,15 +241,19 @@ public class ST_PPTN_RServer {
     }
 
     /**
-     * 计算多时段最大滑动雨量
-     * 
-     * @param rainData        雨量数据（仅DRP>0的记录，含STCD, TM, DRP）
+     * 计算多时段最大滑动雨量（混合精度）
+     * 最大60min 使用 5 分钟数据滑动；3h/6h/12h/24h 使用小时数据滑动。
+     * 小时数据由 5 分钟数据在内存聚合得到（复刻 queryHOURDRPList 的 DATEADD(SECOND,-1) 语义），
+     * 避免对视图的第二次 DB 查询。
+     * totalDrp（整时段累计）用 5 分钟数据计算，精度最高。
+     *
+     * @param rainData5min   5分钟雨量数据（仅DRP>0的记录，含STCD, TM, DRP）
      * @param stationInfoList 站点基础信息（STCD, STNM, HNNM, LGTD, LTTD）
      * @param stime           查询开始时间
      * @param etime           查询结束时间
      * @return MaxRainResultPojo
      */
-    public MaxRainResultPojo calculateMaxSlidingRain(List<ST_PPTN_RPojo> rainData,
+    public MaxRainResultPojo calculateMaxSlidingRain(List<ST_PPTN_RPojo> rainData5min,
             List<ST_STBPRP_BPojo> stationInfoList,
             String stime, String etime) {
         long t0 = System.currentTimeMillis();
@@ -271,59 +275,36 @@ public class ST_PPTN_RServer {
         Set<String> allStcds = new LinkedHashSet<>();
         allStcds.addAll(infoMap.keySet());
 
-        // 按 STCD 分组，构建 (epoch → drp×10) 的 Map
-        // 【优化】用快速解析替代 SimpleDateFormat.parse()，避免每条记录创建 Calendar 对象
-        Map<String, Map<Long, Long>> rainMap = new HashMap<>();
-        int rainRecordCount = 0;
-        if (rainData != null) {
-            for (ST_PPTN_RPojo r : rainData) {
-                if (r.getSTCD() == null || r.getTM() == null || r.getDRP() == null)
-                    continue;
-                try {
-                    long epoch = parseEpochFast(r.getTM());
-                    long val = Math.round(r.getDRP() * 10.0);
-                    rainMap.computeIfAbsent(r.getSTCD(), k -> new HashMap<>()).put(epoch, val);
-                    rainRecordCount++;
-                } catch (Exception ignored) {
-                }
-            }
-        }
+        // 5分钟数据 → rainMap；小时数据由 5分钟内存聚合得到
+        Map<String, Map<Long, Long>> rainMap5min = buildRainMap(rainData5min);
+        Map<String, Map<Long, Long>> rainMapHour = aggregateHourRainMap(rainMap5min);
 
         long t1 = System.currentTimeMillis();
 
-        // 解析起止时间为 epoch
         long stEpoch = parseEpochFast(stime);
         long etEpoch = parseEpochFast(etime);
-        long gridStep = 5 * 60 * 1000L; // 5 分钟
-        int gridSize = (int) ((etEpoch - stEpoch) / gridStep) + 1;
 
-        long[] windowMs = { 60L * 60 * 1000, 3L * 60 * 60 * 1000, 6L * 60 * 60 * 1000,
-                12L * 60 * 60 * 1000, 24L * 60 * 60 * 1000 };
+        // 5分钟网格（用于 60min 窗口 + totalDrp）
+        long[] times5min = buildTimes(stEpoch, etEpoch, 5 * 60 * 1000L);
+        long windowMs60min = 60L * 60 * 1000L;
+
+        // 1小时网格（用于 3h/6h/12h/24h 窗口）
+        long[] timesHour = buildTimes(stEpoch, etEpoch, 60L * 60 * 1000L);
+        long[] windowMsHours = { 3L * 60 * 60 * 1000, 6L * 60 * 60 * 1000, 12L * 60 * 60 * 1000,
+                24L * 60 * 60 * 1000 };
 
         // 仅用于输出格式化（调用次数少，无需优化）
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
 
-        // 【优化】times 数组对所有站点相同，只构建一次
-        long[] times = new long[gridSize];
-        for (int i = 0; i < gridSize; i++) {
-            times[i] = stEpoch + i * gridStep;
-        }
-
         int stationWithRain = 0;
         int stationNoRain = 0;
         for (String stcd : allStcds) {
-            Map<Long, Long> stRain = rainMap.getOrDefault(stcd, Collections.emptyMap());
+            Map<Long, Long> stRain5min = rainMap5min.getOrDefault(stcd, Collections.emptyMap());
+            Map<Long, Long> stRainHour = rainMapHour.getOrDefault(stcd, Collections.emptyMap());
 
-            // 构建该站点的前缀和数组
-            long[] prefix = new long[gridSize + 1];
-            for (int i = 0; i < gridSize; i++) {
-                Long v = stRain.get(times[i]);
-                long drpLong = (v != null) ? v : 0L;
-                prefix[i + 1] = prefix[i] + drpLong;
-            }
-
-            // totalDrp = 整个时段累计雨量
-            double totalDrp = prefix[gridSize] / 10.0;
+            // 5分钟前缀和（用于 totalDrp + 60min 窗口）
+            long[] prefix5min = buildPrefix(stRain5min, times5min);
+            double totalDrp = prefix5min[times5min.length] / 10.0;
 
             MaxRainResultPojo.StationItem item = new MaxRainResultPojo.StationItem();
             item.setStcd(stcd);
@@ -338,8 +319,8 @@ public class ST_PPTN_RServer {
                 item.setLttd(info.getLTTD());
             }
 
-            // 如果该站没有雨量数据，直接填充空结果跳过滑动窗口计算
-            if (stRain.isEmpty()) {
+            // 如果该站没有任何雨量数据，直接填充空结果跳过滑动窗口计算
+            if (stRain5min.isEmpty() && stRainHour.isEmpty()) {
                 stationNoRain++;
                 for (int w = 0; w < 5; w++) {
                     MaxRainResultPojo.WindowRainInfo win = new MaxRainResultPojo.WindowRainInfo();
@@ -355,37 +336,31 @@ public class ST_PPTN_RServer {
             }
             stationWithRain++;
 
-            // 单次遍历计算全部 5 个窗口
-            long[] maxSums = new long[5];
-            int[] maxLefts = new int[5];
-            int[] maxRights = new int[5];
-            int[] lefts = new int[5];
-
-            for (int right = 0; right < gridSize; right++) {
-                long tRight = times[right];
-                for (int w = 0; w < 5; w++) {
-                    while (lefts[w] < right && tRight - times[lefts[w]] >= windowMs[w]) {
-                        lefts[w]++;
-                    }
-                    long sum = prefix[right + 1] - prefix[lefts[w]];
-                    if (sum > maxSums[w]) {
-                        maxSums[w] = sum;
-                        maxLefts[w] = lefts[w];
-                        maxRights[w] = right;
-                    }
-                }
+            // 60min 窗口：5分钟网格
+            long[] r60 = slideSingleWindow(prefix5min, times5min, windowMs60min);
+            MaxRainResultPojo.WindowRainInfo win60 = new MaxRainResultPojo.WindowRainInfo();
+            win60.setStcd(stcd);
+            win60.setDrp(r60[0] / 10.0);
+            win60.setStime(sdf.format(new Date(times5min[(int) r60[1]])));
+            win60.setEtime(sdf.format(new Date(times5min[(int) r60[2]])));
+            if (info != null) {
+                win60.setStnm(info.getSTNM());
             }
+            item.setMax60min(win60);
 
-            for (int w = 0; w < 5; w++) {
+            // 3h/6h/12h/24h 窗口：1小时网格
+            long[] prefixHour = buildPrefix(stRainHour, timesHour);
+            for (int w = 0; w < 4; w++) {
+                long[] rw = slideSingleWindow(prefixHour, timesHour, windowMsHours[w]);
                 MaxRainResultPojo.WindowRainInfo win = new MaxRainResultPojo.WindowRainInfo();
                 win.setStcd(stcd);
-                win.setDrp(maxSums[w] / 10.0);
-                win.setStime(sdf.format(new Date(times[maxLefts[w]])));
-                win.setEtime(sdf.format(new Date(times[maxRights[w]])));
+                win.setDrp(rw[0] / 10.0);
+                win.setStime(sdf.format(new Date(timesHour[(int) rw[1]])));
+                win.setEtime(sdf.format(new Date(timesHour[(int) rw[2]])));
                 if (info != null) {
                     win.setStnm(info.getSTNM());
                 }
-                setWindowField(item, w, win);
+                setWindowField(item, w + 1, win);
             }
 
             stationItems.add(item);
@@ -408,16 +383,135 @@ public class ST_PPTN_RServer {
         System.out.println("========== calculateMaxSlidingRain 耗时分析 ==========");
         System.out.println("总站点数: " + allStcds.size());
         System.out.println("有雨站点: " + stationWithRain + " | 无雨站点: " + stationNoRain);
-        System.out.println("雨量记录数: " + rainRecordCount);
-        System.out.println("时间网格点数(gridSize): " + gridSize + " (范围: " + stime + " ~ " + etime + ")");
+        System.out.println("5分钟网格点数: " + times5min.length + " | 小时网格点数: " + timesHour.length
+                + " (范围: " + stime + " ~ " + etime + ")");
         System.out.println("---");
-        System.out.println("阶段1-数据分组(rainMap构建): " + (t1 - t0) + " ms");
+        System.out.println("阶段1-数据分组: " + (t1 - t0) + " ms");
         System.out.println("阶段2-逐站前缀和+滑动窗口:  " + (t2 - t1) + " ms");
         System.out.println("阶段3-汇总Summary:            " + (t3 - t2) + " ms");
         System.out.println("calculateMaxSlidingRain 总耗时: " + (t3 - t0) + " ms");
         System.out.println("=====================================================");
 
         return result;
+    }
+
+    /**
+     * 将雨量数据按 STCD 分组，构建 (epoch → drp×10) 的 Map。
+     * 用快速解析替代 SimpleDateFormat.parse()，避免每条记录创建 Calendar 对象。
+     */
+    private Map<String, Map<Long, Long>> buildRainMap(List<ST_PPTN_RPojo> rainData) {
+        Map<String, Map<Long, Long>> rainMap = new HashMap<>();
+        if (rainData != null) {
+            for (ST_PPTN_RPojo r : rainData) {
+                if (r.getSTCD() == null || r.getTM() == null || r.getDRP() == null)
+                    continue;
+                try {
+                    long epoch = parseEpochFast(r.getTM());
+                    long val = Math.round(r.getDRP() * 10.0);
+                    rainMap.computeIfAbsent(r.getSTCD(), k -> new HashMap<>()).put(epoch, val);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return rainMap;
+    }
+
+    /**
+     * 将 5分钟数据在内存聚合为小时数据。
+     * 复刻 queryHOURDRPList 的 DATEADD(SECOND,-1) 语义：tm 减 1 秒后向下取整到小时，
+     * 使整点记录（如 10:00:00）归入前一个小时桶（09:00-10:00）。
+     */
+    private Map<String, Map<Long, Long>> aggregateHourRainMap(Map<String, Map<Long, Long>> rainMap5min) {
+        Map<String, Map<Long, Long>> hourMap = new HashMap<>();
+        for (Map.Entry<String, Map<Long, Long>> e : rainMap5min.entrySet()) {
+            Map<Long, Long> stHour = hourMap.computeIfAbsent(e.getKey(), k -> new HashMap<>());
+            for (Map.Entry<Long, Long> rec : e.getValue().entrySet()) {
+                long hourEpoch = ((rec.getKey() - 1000L) / 3600000L) * 3600000L;
+                stHour.merge(hourEpoch, rec.getValue(), Long::sum);
+            }
+        }
+        return hourMap;
+    }
+
+    /**
+     * 构建时间网格（从 stEpoch 开始，每 gridStep 一个点）
+     */
+    private long[] buildTimes(long stEpoch, long etEpoch, long gridStep) {
+        int gridSize = (int) ((etEpoch - stEpoch) / gridStep) + 1;
+        long[] times = new long[gridSize];
+        for (int i = 0; i < gridSize; i++) {
+            times[i] = stEpoch + i * gridStep;
+        }
+        return times;
+    }
+
+    /**
+     * 构建单站点的前缀和数组（times 长度 + 1）
+     */
+    private long[] buildPrefix(Map<Long, Long> stRain, long[] times) {
+        long[] prefix = new long[times.length + 1];
+        for (int i = 0; i < times.length; i++) {
+            Long v = stRain.get(times[i]);
+            prefix[i + 1] = prefix[i] + (v != null ? v : 0L);
+        }
+        return prefix;
+    }
+
+    /**
+     * 单窗口滑动：在指定网格上计算窗口内的最大累计雨量。
+     *
+     * @return long[]{maxSum(drp×10), maxLeftIndex, maxRightIndex}
+     */
+    private long[] slideSingleWindow(long[] prefix, long[] times, long windowMs) {
+        int left = 0;
+        long maxSum = 0;
+        int maxLeft = 0;
+        int maxRight = 0;
+        for (int right = 0; right < times.length; right++) {
+            long tRight = times[right];
+            while (left < right && tRight - times[left] >= windowMs) {
+                left++;
+            }
+            long sum = prefix[right + 1] - prefix[left];
+            if (sum > maxSum) {
+                maxSum = sum;
+                maxLeft = left;
+                maxRight = right;
+            }
+        }
+        return new long[] { maxSum, maxLeft, maxRight };
+    }
+
+    /**
+     * 构建片区的面平均和序列（每个时刻 = 片区内所有站点雨量之和，缺测按 0）
+     */
+    private long[] buildAreaSum(Map<String, Map<Long, Long>> rainMap, List<String> stcdList, long[] times) {
+        long[] areaSum = new long[times.length];
+        for (int i = 0; i < times.length; i++) {
+            long sum = 0;
+            for (String stcd : stcdList) {
+                Map<Long, Long> stRain = rainMap.get(stcd);
+                if (stRain != null) {
+                    Long v = stRain.get(times[i]);
+                    if (v != null) {
+                        sum += v;
+                    }
+                }
+            }
+            areaSum[i] = sum;
+        }
+        return areaSum;
+    }
+
+    /**
+     * 对 long 数组构建前缀和（返回长度 + 1 的数组）
+     */
+    private long[] prefixSum(long[] values) {
+        long[] prefix = new long[values.length + 1];
+        for (int i = 0; i < values.length; i++) {
+            prefix[i + 1] = prefix[i] + values[i];
+        }
+        return prefix;
     }
 
     private void setWindowField(MaxRainResultPojo.StationItem item, int w,
@@ -486,5 +580,85 @@ public class ST_PPTN_RServer {
         int second = (tm.charAt(17) - '0') * 10 + (tm.charAt(18) - '0');
         return LocalDateTime.of(year, month, day, hour, minute, second)
                 .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+    }
+
+    /**
+     * 计算片区面平均雨量的滑动窗口最大（等权重面平均口径，混合精度）。
+     * 面平均序列 = 片区内所有站点在同一时刻的雨量求和 / 站点总数（缺测按 0 处理），
+     * 再对这条面平均序列做滑动窗口求 max。
+     * 最大60min 用 5 分钟数据；3h/6h/12h/24h 用小时数据（由 5 分钟内存聚合）。
+     *
+     * @param rainData5min  5分钟雨量数据，含 STCD、TM、DRP
+     * @param areaStations  片区标识 → 该片区内站点码列表
+     * @param stime         查询开始时间
+     * @param etime         查询结束时间
+     * @return 片区标识 → 5 个窗口（60min/3h/6h/12h/24h）面平均结果，含雨量、起止时间
+     */
+    public Map<String, List<MaxRainResultPojo.WindowRainInfo>> calculateAreaMaxSlidingRain(
+            List<ST_PPTN_RPojo> rainData5min,
+            Map<String, List<String>> areaStations,
+            String stime, String etime) {
+        Map<String, List<MaxRainResultPojo.WindowRainInfo>> result = new HashMap<>();
+        if (areaStations == null || areaStations.isEmpty()) {
+            return result;
+        }
+
+        Map<String, Map<Long, Long>> rainMap5min = buildRainMap(rainData5min);
+        Map<String, Map<Long, Long>> rainMapHour = aggregateHourRainMap(rainMap5min);
+
+        long stEpoch = parseEpochFast(stime);
+        long etEpoch = parseEpochFast(etime);
+
+        // 5分钟网格（60min 窗口）
+        long[] times5min = buildTimes(stEpoch, etEpoch, 5 * 60 * 1000L);
+        long windowMs60min = 60L * 60 * 1000L;
+
+        // 1小时网格（3h/6h/12h/24h 窗口）
+        long[] timesHour = buildTimes(stEpoch, etEpoch, 60L * 60 * 1000L);
+        long[] windowMsHours = { 3L * 60 * 60 * 1000, 6L * 60 * 60 * 1000, 12L * 60 * 60 * 1000,
+                24L * 60 * 60 * 1000 };
+
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+
+        for (Map.Entry<String, List<String>> entry : areaStations.entrySet()) {
+            List<String> stcdList = entry.getValue();
+            if (stcdList == null || stcdList.isEmpty()) {
+                continue;
+            }
+            int stationCount = stcdList.size();
+
+            List<MaxRainResultPojo.WindowRainInfo> windows = new ArrayList<>(5);
+
+            // 60min 窗口：5分钟网格面平均
+            long[] areaSum5min = buildAreaSum(rainMap5min, stcdList, times5min);
+            long[] prefix5min = prefixSum(areaSum5min);
+            long[] r60 = slideSingleWindow(prefix5min, times5min, windowMs60min);
+            windows.add(buildAreaWindow(r60, times5min, stationCount, sdf));
+
+            // 3h/6h/12h/24h 窗口：1小时网格面平均
+            long[] areaSumHour = buildAreaSum(rainMapHour, stcdList, timesHour);
+            long[] prefixHour = prefixSum(areaSumHour);
+            for (int w = 0; w < 4; w++) {
+                long[] rw = slideSingleWindow(prefixHour, timesHour, windowMsHours[w]);
+                windows.add(buildAreaWindow(rw, timesHour, stationCount, sdf));
+            }
+
+            result.put(entry.getKey(), windows);
+        }
+
+        return result;
+    }
+
+    /**
+     * 将滑动窗口结果（[maxSum, maxLeft, maxRight]）组装成 WindowRainInfo，
+     * 雨量按站点数换算为面平均，起止时间取自网格。
+     */
+    private MaxRainResultPojo.WindowRainInfo buildAreaWindow(long[] r, long[] times, int stationCount,
+            SimpleDateFormat sdf) {
+        MaxRainResultPojo.WindowRainInfo win = new MaxRainResultPojo.WindowRainInfo();
+        win.setDrp(r[0] / 10.0 / stationCount);
+        win.setStime(sdf.format(new Date(times[(int) r[1]])));
+        win.setEtime(sdf.format(new Date(times[(int) r[2]])));
+        return win;
     }
 }

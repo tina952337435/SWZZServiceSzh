@@ -39,4 +39,10 @@ public interface ST_PSTAT_RData {
     Integer upDateOne(ST_PSTAT_RPojo bPojo);
 
     Integer updateALL(@Param(value = "objList") List<ST_PSTAT_RPojo> objList);
+
+    /**
+     * 批量 MERGE（原子 upsert）：存在则更新，不存在则插入
+     * 基于联合主键 (STCD, IDTM, STTDRCD) 匹配
+     */
+    Integer upsertAll(@Param(value = "quPojo") List<ST_PSTAT_RPojo> quPojo);
 }

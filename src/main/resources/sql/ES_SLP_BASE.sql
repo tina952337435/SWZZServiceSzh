@@ -14,6 +14,13 @@ CREATE TABLE "ES_SLP_BASE" (
     "FORMULA_A"   DECIMAL(15,6),
     "FORMULA_B"   DECIMAL(15,6),
     "FORMULA_C"   DECIMAL(15,6),
+    "PLNL"        DECIMAL(10,2),
+    "MXSW_ID"     VARCHAR(50),
+    "MXKR_ID"     VARCHAR(50),
+    "JLXS1"       DECIMAL(10,4),
+    "JLXS2"       DECIMAL(10,4),
+    "BYZD1"       VARCHAR(200),
+    "BYZD2"       VARCHAR(200),
     "REMARK"      VARCHAR(500),
     "MODITIME"    TIMESTAMP,
     PRIMARY KEY ("ID")

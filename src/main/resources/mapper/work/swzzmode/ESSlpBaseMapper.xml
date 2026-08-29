@@ -9,9 +9,9 @@
     </select>
     <insert id="insertOne">
         insert into ES_SLP_BASE
-        (ID, XH, SLP_NAME, AREA, HH_AREA, STCD_LIST, STNM_LIST, YJ_SW, C_SW, XJJ_SW, BZ_SW, FORMULA_A, FORMULA_B, FORMULA_C, REMARK, MODITIME)
+        (ID, XH, SLP_NAME, AREA, HH_AREA, STCD_LIST, STNM_LIST, YJ_SW, C_SW, XJJ_SW, BZ_SW, FORMULA_A, FORMULA_B, FORMULA_C, XJJ_KR, BZ_KR, PLNL, MXSW_ID, MXKR_ID, JLXS1, JLXS2, BYZD1, BYZD2, LGTD, LTTD, REMARK, MODITIME)
         values
-        (#{ID}, #{XH}, #{SLP_NAME}, #{AREA}, #{HH_AREA}, #{STCD_LIST}, #{STNM_LIST}, #{YJ_SW}, #{C_SW}, #{XJJ_SW}, #{BZ_SW}, #{FORMULA_A}, #{FORMULA_B}, #{FORMULA_C}, #{REMARK}, sysdate)
+        (#{ID}, #{XH}, #{SLP_NAME}, #{AREA}, #{HH_AREA}, #{STCD_LIST}, #{STNM_LIST}, #{YJ_SW}, #{C_SW}, #{XJJ_SW}, #{BZ_SW}, #{FORMULA_A}, #{FORMULA_B}, #{FORMULA_C}, #{XJJ_KR}, #{BZ_KR}, #{PLNL}, #{MXSW_ID}, #{MXKR_ID}, #{JLXS1}, #{JLXS2}, #{BYZD1}, #{BYZD2}, #{LGTD}, #{LTTD}, #{REMARK}, sysdate)
     </insert>
     <update id="updateOne">
         update ES_SLP_BASE
@@ -29,6 +29,17 @@
             <if test="FORMULA_A != null">FORMULA_A = #{FORMULA_A},</if>
             <if test="FORMULA_B != null">FORMULA_B = #{FORMULA_B},</if>
             <if test="FORMULA_C != null">FORMULA_C = #{FORMULA_C},</if>
+            <if test="XJJ_KR != null">XJJ_KR = #{XJJ_KR},</if>
+            <if test="BZ_KR != null">BZ_KR = #{BZ_KR},</if>
+            <if test="PLNL != null">PLNL = #{PLNL},</if>
+            <if test="MXSW_ID != null">MXSW_ID = #{MXSW_ID},</if>
+            <if test="MXKR_ID != null">MXKR_ID = #{MXKR_ID},</if>
+            <if test="JLXS1 != null">JLXS1 = #{JLXS1},</if>
+            <if test="JLXS2 != null">JLXS2 = #{JLXS2},</if>
+            <if test="BYZD1 != null">BYZD1 = #{BYZD1},</if>
+            <if test="BYZD2 != null">BYZD2 = #{BYZD2},</if>
+            <if test="LGTD != null">LGTD = #{LGTD},</if>
+            <if test="LTTD != null">LTTD = #{LTTD},</if>
             <if test="REMARK != null">REMARK = #{REMARK},</if>
             MODITIME = sysdate
         </set>

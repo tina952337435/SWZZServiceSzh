@@ -44,6 +44,37 @@ public class TreeGroupRainMaxPojo {
     /** 片区最大24小时雨量 */
     private Double max24hDrp;
 
+    /** 片区面平均最大60分钟雨量 */
+    private Double areaMax60min;
+    /** 片区面平均最大60分钟开始时间 */
+    private String areaMax60minStime;
+    /** 片区面平均最大60分钟结束时间 */
+    private String areaMax60minEtime;
+    /** 片区面平均最大3小时雨量 */
+    private Double areaMax3h;
+    /** 片区面平均最大3小时开始时间 */
+    private String areaMax3hStime;
+    /** 片区面平均最大3小时结束时间 */
+    private String areaMax3hEtime;
+    /** 片区面平均最大6小时雨量 */
+    private Double areaMax6h;
+    /** 片区面平均最大6小时开始时间 */
+    private String areaMax6hStime;
+    /** 片区面平均最大6小时结束时间 */
+    private String areaMax6hEtime;
+    /** 片区面平均最大12小时雨量 */
+    private Double areaMax12h;
+    /** 片区面平均最大12小时开始时间 */
+    private String areaMax12hStime;
+    /** 片区面平均最大12小时结束时间 */
+    private String areaMax12hEtime;
+    /** 片区面平均最大24小时雨量 */
+    private Double areaMax24h;
+    /** 片区面平均最大24小时开始时间 */
+    private String areaMax24hStime;
+    /** 片区面平均最大24小时结束时间 */
+    private String areaMax24hEtime;
+
     /** 片区内站点数量 */
     private Integer stationCount;
 
