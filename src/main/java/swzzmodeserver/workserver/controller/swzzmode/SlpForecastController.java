@@ -94,11 +94,26 @@ public class SlpForecastController {
     }
 
     /**
-     * 查询水利片水位/库容（调模型接口，返回 ES_SLP_BASE 全字段 + 实测水位 + 库容）
-     * 入参: { stime, etime, typhoonCode }
+     * 查询水利片水位/库容（读快照表，不再实时调模型）
+     * 入参: { typhoonCode, type }（stime/etime 已不再参与查询，读最新快照）
      */
     @RequestMapping("/SWZZ_CSXSL/query")
     public ResultUtils<List<Map<String, Object>>> queryCsxsl(@RequestBody Map<String, String> param) {
+        StopWatch watch = new StopWatch();
+        watch.start();
+        String typhoonCode = defaultTyphoon(param.get("typhoonCode"));
+        String type = defaultType(param.get("type"));
+        List<Map<String, Object>> list = slpForecastService.queryCsxsl(null, null, typhoonCode, type);
+        watch.stop();
+        return new ResultUtils<>(list, "操作成功", true, list.size(), watch.getTime());
+    }
+
+    /**
+     * 刷新水利片模型快照（供外部程序定时/手动调用）
+     * 入参（都可选）：typhoonCode(默认2613)、type(默认24h)、stime/etime(默认 etime=当前整点, stime=etime-12h)
+     */
+    @RequestMapping("/SWZZ_CSXSL/refresh")
+    public ResultUtils<Map<String, Object>> refreshCsxsl(@RequestBody Map<String, String> param) {
         StopWatch watch = new StopWatch();
         watch.start();
         String etime = param.get("etime");
@@ -115,9 +130,12 @@ public class SlpForecastController {
         }
         String typhoonCode = defaultTyphoon(param.get("typhoonCode"));
         String type = defaultType(param.get("type"));
-        List<Map<String, Object>> list = slpForecastService.queryCsxsl(stime, etime, typhoonCode, type);
+        Map<String, Object> result = slpForecastService.refreshSnapshot(stime, etime, typhoonCode, type);
         watch.stop();
-        return new ResultUtils<>(list, "操作成功", true, list.size(), watch.getTime());
+        boolean success = Boolean.TRUE.equals(result.get("success"));
+        Object rc = result.get("resultCount");
+        long total = rc instanceof Number ? ((Number) rc).longValue() : 0;
+        return new ResultUtils<>(result, String.valueOf(result.get("message")), success, total, watch.getTime());
     }
 
     /**

@@ -887,10 +887,11 @@ public class ST_PPTN_RController {
         }
         List<String> stcdList = new ArrayList<>();
 
+        List<ST_STBPRP_B_QUPojo> quList = new ArrayList<>();
         if (!CommonUtills.isEmpty(PID)) {
             List<String> pList = Arrays.asList(PID.split(","));
             // 查询配置的站码
-            List<ST_STBPRP_B_QUPojo> quList = quData.queryList(null, null, null, pList);
+            quList = quData.queryList(null, null, null, pList);
             if (null != quList && quList.size() > 0) {
                 for (ST_STBPRP_B_QUPojo quPojo : quList) {
                     if (null != quPojo.getSTCD()) {
@@ -930,6 +931,15 @@ public class ST_PPTN_RController {
                 baseInfoMap.putIfAbsent(b.getSTCD(), b);
             }
         }
+        // 站码 -> 配置信息（DIR/MAPSIZE/ROTATE），用 Map 做 O(1) 查找
+        java.util.Map<String, ST_STBPRP_B_QUPojo> quMap = new java.util.HashMap<>();
+        if (null != quList) {
+            for (ST_STBPRP_B_QUPojo q : quList) {
+                if (q.getSTCD() != null) {
+                    quMap.putIfAbsent(q.getSTCD(), q);
+                }
+            }
+        }
 
         for (String stcdItem : stcdList) {
             if (stcdItem == null || stcdItem.isEmpty()) {
@@ -959,7 +969,7 @@ public class ST_PPTN_RController {
             }
         }
 
-        // 补充 RVNM/HNNM/BSNM/ATCUNIT（用 HashMap 替代原来的 stream 嵌套循环）
+        // 补充 RVNM/HNNM/BSNM/ATCUNIT/DIR/MAPSIZE/ROTATE（用 HashMap 替代原来的 stream 嵌套循环）
         if (mList.size() > 0) {
             mList.forEach(u -> {
                 ST_STBPRP_BPojo matched = baseInfoMap.get(u.getSTCD());
@@ -970,6 +980,12 @@ public class ST_PPTN_RController {
                     u.setATCUNIT(matched.getATCUNIT());
                     u.setSLP(matched.getSLP());
                     u.setADDVNM(matched.getADDVNM());
+                }
+                ST_STBPRP_B_QUPojo matchedQu = quMap.get(u.getSTCD());
+                if (matchedQu != null) {
+                    u.setDIR(matchedQu.getDIR());
+                    u.setMAPSIZE(String.valueOf(matchedQu.getMAPSIZE()));
+                    u.setROTATE(matchedQu.getROTATE());
                 }
             });
         }

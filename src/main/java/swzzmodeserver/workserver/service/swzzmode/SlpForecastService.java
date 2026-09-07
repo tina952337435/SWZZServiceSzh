@@ -4,9 +4,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import swzzmodeserver.workserver.data.swzzmode.BDMS_PREDICTData;
 import swzzmodeserver.workserver.data.swzzmode.ESSlpBaseData;
+import swzzmodeserver.workserver.data.swzzmode.ESSlpModelProcessData;
+import swzzmodeserver.workserver.data.swzzmode.ESSlpModelResultData;
 import swzzmodeserver.workserver.data.swzzmode.ESSlpPlnlData;
 import swzzmodeserver.workserver.pojo.swzzmode.BDMS_PREDICTPojo;
 import swzzmodeserver.workserver.pojo.swzzmode.ESSlpBasePojo;
+import swzzmodeserver.workserver.pojo.swzzmode.ESSlpModelProcessPojo;
+import swzzmodeserver.workserver.pojo.swzzmode.ESSlpModelResultPojo;
 import swzzmodeserver.workserver.pojo.swzzmode.ESSlpPlnlPojo;
 import swzzmodeserver.workserver.pojo.swzzrtsq.GetWaterViewNewPojo;
 import swzzmodeserver.workserver.server.swzzrtsq.GetWaterViewNewServer;
@@ -35,6 +39,12 @@ public class SlpForecastService {
 
     @Autowired
     private HuishuiApiService huishuiApiService;
+
+    @Autowired
+    private ESSlpModelResultData esslpModelResultData;
+
+    @Autowired
+    private ESSlpModelProcessData esslpModelProcessData;
 
     private static final DecimalFormat df2 = new DecimalFormat("0.00");
 
@@ -288,49 +298,44 @@ public class SlpForecastService {
     }
 
     /**
-     * 查询水利片水位/库容（调模型接口）
-     * 返回 ES_SLP_BASE 所有字段 + 实测水位(sw) + 库容(xsl) + 剩余库容
+     * 查询水利片水位/库容（读快照表，不再实时调模型）
+     * 返回 ES_SLP_BASE 所有字段 + 快照中的水位/库容/剩余库容/纳雨量
      */
     public List<Map<String, Object>> queryCsxsl(String stime, String etime, String typhoonCode, String type) {
         List<Map<String, Object>> result = new ArrayList<>();
         List<ESSlpBasePojo> baseList = esslpBaseData.selectList();
         if (baseList == null || baseList.isEmpty()) return result;
 
-        // 调模型接口 GetTaskPreset 一次获取所有输出项
-        Map<String, HuishuiApiService.PresetItem> presetMap = huishuiApiService.getTaskPreset(stime, etime);
-
-        // 查该台风下的排涝能力
-        Map<String, Double> plnlMap = new HashMap<>();
-        if (typhoonCode != null && !typhoonCode.isEmpty()) {
-            List<ESSlpPlnlPojo> plnlList = esslpPlnlData.selectByTyphoon(typhoonCode, type + "最大排水量");
-            System.out.println("排涝能力查询: typhoonCode=" + typhoonCode + ", type=" + type + ", 明细条数=" + (plnlList != null ? plnlList.size() : 0));
-            if (plnlList != null) {
-                for (ESSlpPlnlPojo p : plnlList) {
-                    System.out.println("排涝能力明细: SLP_ID=" + p.getSLP_ID() + ", PLNL=" + p.getPLNL());
-                    if (p.getSLP_ID() != null && p.getPLNL() != null) {
-                        plnlMap.put(p.getSLP_ID(), p.getPLNL());
+        // 读快照：只读最新批次（结果 + 过程）
+        String batchId = esslpModelResultData.selectLatestBatchId(typhoonCode, type);
+        Map<String, ESSlpModelResultPojo> snapMap = new HashMap<>();
+        Map<String, List<ESSlpModelProcessPojo>> procMap = new HashMap<>();
+        String lastUpdateTime = null;
+        if (batchId != null) {
+            List<ESSlpModelResultPojo> snapList = esslpModelResultData.selectListByBatch(batchId);
+            if (snapList != null) {
+                for (ESSlpModelResultPojo s : snapList) {
+                    if (s.getSLP_NAME() != null) {
+                        snapMap.put(s.getSLP_NAME(), s);
+                        if (s.getCREATE_TIME() != null
+                                && (lastUpdateTime == null || s.getCREATE_TIME().compareTo(lastUpdateTime) > 0)) {
+                            lastUpdateTime = s.getCREATE_TIME();
+                        }
+                    }
+                }
+            }
+            List<ESSlpModelProcessPojo> procList = esslpModelProcessData.selectListByBatch(batchId);
+            if (procList != null) {
+                for (ESSlpModelProcessPojo p : procList) {
+                    if (p.getSLP_NAME() != null) {
+                        procMap.computeIfAbsent(p.getSLP_NAME(), k -> new ArrayList<>()).add(p);
                     }
                 }
             }
         }
 
         for (ESSlpBasePojo base : baseList) {
-            Double sw = avgByIds(base.getMXSW_ID(), presetMap, true);   // 当前水位：多ID取平均(原值)
-            Double swYest = avgByIds(base.getMXSW_ID(), presetMap, false); // 昨日水位
-            Double xsl = sumByIds(base.getMXKR_ID(), presetMap, true);  // 当前蓄量：多ID求和(除以1000000)
-            Double xslYest = sumByIds(base.getMXKR_ID(), presetMap, false); // 昨日蓄量
-            String swTm = getTm(base.getMXSW_ID(), presetMap, true);   // 当前水位对应时间
-            String swYestTm = getTm(base.getMXSW_ID(), presetMap, false); // 昨日水位对应时间
-            Double plnl = plnlMap.get(base.getSLP_NAME()); // 台风排涝能力，查不到或没传台风为 null
-            System.out.println("排涝能力匹配: 片区=" + base.getSLP_NAME() + ", 明细值=" + plnlMap.get(base.getSLP_NAME()) + ", 最终=" + plnl);
-
-            // 剩余库容 = 警戒/保证水位库容 - 当前库容
-            Double jxsl = base.getXJJ_KR() != null && xsl != null ? base.getXJJ_KR() - xsl : null;
-            Double bxsl = base.getBZ_KR() != null && xsl != null ? base.getBZ_KR() - xsl : null;
-
-            // 纳雨量 = (剩余库容[百万m³] + 排涝能力[万m³]÷100) ÷ (面积 × 径流系数2) × 1000
-            Double xjjNyl = calcNyl(jxsl, plnl, base.getAREA(), base.getJLXS2());
-            Double bzNyl = calcNyl(bxsl, plnl, base.getAREA(), base.getJLXS2());
+            ESSlpModelResultPojo snap = snapMap.get(base.getSLP_NAME());
 
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("id", base.getID());
@@ -349,9 +354,9 @@ public class SlpForecastService {
             row.put("formulaC", base.getFORMULA_C());
             row.put("xjjKr", base.getXJJ_KR());
             row.put("bzKr", base.getBZ_KR());
-            row.put("xjjNyl", round(xjjNyl, 1));   // 警戒水位纳雨量(1位)
-            row.put("bzNyl", round(bzNyl, 1));     // 保证水位纳雨量(1位)
-            row.put("plnl", plnl);
+            row.put("xjjNyl", snap != null ? snap.getXJJ_NYL() : null);   // 警戒水位纳雨量(1位)
+            row.put("bzNyl", snap != null ? snap.getNYL() : null);         // 保证水位纳雨量(1位)
+            row.put("plnl", snap != null ? snap.getPLNL() : null);
             row.put("mxswId", base.getMXSW_ID());
             row.put("mxkrId", base.getMXKR_ID());
             row.put("jlxs1", base.getJLXS1());
@@ -361,18 +366,155 @@ public class SlpForecastService {
             row.put("lgtd", base.getLGTD());
             row.put("lttd", base.getLTTD());
             row.put("remark", base.getREMARK());
-            row.put("sw", round(sw, 2));                                         // 当前水位(2位)
-            row.put("swTm", swTm);                                               // 当前水位对应时间
-            row.put("swYest", round(swYest, 2));                                  // 昨日水位(2位)
-            row.put("swYestTm", swYestTm);                                       // 昨日水位对应时间
-            row.put("xsl", round(xsl, 1));                                        // 当前库容(蓄量,1位)
-            row.put("xslYest", round(xslYest, 1));                                // 昨日库容(蓄量,1位)
-            row.put("jxsl", round(jxsl, 1)); // 距警戒水位剩余库容(1位)
-            row.put("bxsl", round(bxsl, 1));   // 距保证水位剩余库容(1位)
-            row.put("process", buildProcess(base.getMXSW_ID(), base.getMXKR_ID(), presetMap)); // 水位/蓄量过程
+            row.put("sw", snap != null ? snap.getSW() : null);             // 当前水位(2位)
+            row.put("swTm", snap != null ? snap.getSW_TM() : null);        // 当前水位对应时间
+            row.put("swYest", snap != null ? snap.getSW_YEST() : null);    // 昨日水位(2位)
+            row.put("swYestTm", snap != null ? snap.getSW_YEST_TM() : null); // 昨日水位对应时间
+            row.put("xsl", snap != null ? snap.getXSL() : null);           // 当前库容(蓄量,1位)
+            row.put("xslYest", snap != null ? snap.getXSL_YEST() : null);  // 昨日库容(蓄量,1位)
+            row.put("jxsl", snap != null ? snap.getJXSL() : null);         // 距警戒水位剩余库容(1位)
+            row.put("bxsl", snap != null ? snap.getBXSL() : null);         // 距保证水位剩余库容(1位)
+            row.put("process", buildProcessFromSnapshot(procMap.get(base.getSLP_NAME()))); // 水位/蓄量过程
+            row.put("lastUpdateTime", lastUpdateTime);                     // 快照更新时间
             result.add(row);
         }
         return result;
+    }
+
+    /**
+     * 刷新水利片模型快照：调模型 → 算每个水利片结果 → 落库（只留最新一批）。
+     * 供外部程序定时/手动调用，与查询接口解耦。失败时保留旧快照。
+     */
+    public Map<String, Object> refreshSnapshot(String stime, String etime, String typhoonCode, String type) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        try {
+            // 1. 调模型一次获取所有输出项（可能失败/无数据）
+            Map<String, HuishuiApiService.PresetItem> presetMap = huishuiApiService.getTaskPreset(stime, etime);
+            if (presetMap == null || presetMap.isEmpty()) {
+                result.put("success", false);
+                result.put("message", "模型接口无数据或调用失败，保留旧快照");
+                return result;
+            }
+
+            // 2. 查该台风下的排涝能力（DB 配置，与模型无关）
+            Map<String, Double> plnlMap = new HashMap<>();
+            if (typhoonCode != null && !typhoonCode.isEmpty()) {
+                List<ESSlpPlnlPojo> plnlList = esslpPlnlData.selectByTyphoon(typhoonCode, type + "最大排水量");
+                if (plnlList != null) {
+                    for (ESSlpPlnlPojo p : plnlList) {
+                        if (p.getSLP_ID() != null && p.getPLNL() != null) {
+                            plnlMap.put(p.getSLP_ID(), p.getPLNL());
+                        }
+                    }
+                }
+            }
+
+            // 3. 计算每个水利片的结果 + 过程
+            String batchId = UUID.randomUUID().toString();
+            List<ESSlpModelResultPojo> resultList = new ArrayList<>();
+            List<ESSlpModelProcessPojo> processList = new ArrayList<>();
+            buildSnapshot(batchId, typhoonCode, type, presetMap, plnlMap, resultList, processList);
+            if (resultList.isEmpty()) {
+                result.put("success", false);
+                result.put("message", "未计算出任何水利片结果，保留旧快照");
+                return result;
+            }
+
+            // 4. 落库：先插新批次，成功后删同台风/类型的旧批次（保证任何时刻库里都有数据）
+            esslpModelResultData.insertBatch(resultList);
+            int chunkSize = 200; // 过程数据量较大(约4320条)，分批插入避免 SQL 超长
+            for (int i = 0; i < processList.size(); i += chunkSize) {
+                List<ESSlpModelProcessPojo> sub = processList.subList(i, Math.min(i + chunkSize, processList.size()));
+                esslpModelProcessData.insertBatch(sub);
+            }
+            esslpModelResultData.deleteOldBatch(typhoonCode, type, batchId);
+            esslpModelProcessData.deleteOldBatch(typhoonCode, type, batchId);
+
+            result.put("success", true);
+            result.put("message", "刷新成功");
+            result.put("batchId", batchId);
+            result.put("resultCount", resultList.size());
+            result.put("processCount", processList.size());
+        } catch (Exception e) {
+            e.printStackTrace();
+            result.put("success", false);
+            result.put("message", "刷新异常：" + e.getMessage());
+        }
+        return result;
+    }
+
+    /** 根据模型结果计算每个水利片的快照结果与过程（不落库） */
+    private void buildSnapshot(String batchId, String typhoonCode, String type,
+            Map<String, HuishuiApiService.PresetItem> presetMap, Map<String, Double> plnlMap,
+            List<ESSlpModelResultPojo> resultList, List<ESSlpModelProcessPojo> processList) {
+        List<ESSlpBasePojo> baseList = esslpBaseData.selectList();
+        if (baseList == null) return;
+
+        for (ESSlpBasePojo base : baseList) {
+            Double sw = avgByIds(base.getMXSW_ID(), presetMap, true);   // 当前水位：多ID取平均(原值)
+            Double swYest = avgByIds(base.getMXSW_ID(), presetMap, false); // 昨日水位
+            Double xsl = sumByIds(base.getMXKR_ID(), presetMap, true);  // 当前蓄量：多ID求和(除以1000000)
+            Double xslYest = sumByIds(base.getMXKR_ID(), presetMap, false); // 昨日蓄量
+            String swTm = getTm(base.getMXSW_ID(), presetMap, true);   // 当前水位对应时间
+            String swYestTm = getTm(base.getMXSW_ID(), presetMap, false); // 昨日水位对应时间
+            Double plnl = plnlMap.get(base.getSLP_NAME()); // 台风排涝能力，查不到或没传台风为 null
+
+            // 剩余库容 = 警戒/保证水位库容 - 当前库容
+            Double jxsl = base.getXJJ_KR() != null && xsl != null ? base.getXJJ_KR() - xsl : null;
+            Double bxsl = base.getBZ_KR() != null && xsl != null ? base.getBZ_KR() - xsl : null;
+
+            // 纳雨量 = (剩余库容[百万m³] + 排涝能力[万m³]÷100) ÷ (面积 × 径流系数2) × 1000
+            Double xjjNyl = calcNyl(jxsl, plnl, base.getAREA(), base.getJLXS2());
+            Double bzNyl = calcNyl(bxsl, plnl, base.getAREA(), base.getJLXS2());
+
+            ESSlpModelResultPojo r = new ESSlpModelResultPojo();
+            r.setID(UUID.randomUUID().toString());
+            r.setBATCH_ID(batchId);
+            r.setSLP_NAME(base.getSLP_NAME());
+            r.setTYPHOON_CODE(typhoonCode);
+            r.setTYPE(type);
+            r.setSW(round(sw, 2));
+            r.setSW_TM(swTm);
+            r.setSW_YEST(round(swYest, 2));
+            r.setSW_YEST_TM(swYestTm);
+            r.setXSL(round(xsl, 1));
+            r.setXSL_YEST(round(xslYest, 1));
+            r.setJXSL(round(jxsl, 1));
+            r.setBXSL(round(bxsl, 1));
+            r.setXJJ_NYL(round(xjjNyl, 1));
+            r.setNYL(round(bzNyl, 1));
+            r.setPLNL(plnl);
+            resultList.add(r);
+
+            // 过程曲线
+            List<Map<String, Object>> process = buildProcess(base.getMXSW_ID(), base.getMXKR_ID(), presetMap);
+            for (Map<String, Object> p : process) {
+                ESSlpModelProcessPojo pp = new ESSlpModelProcessPojo();
+                pp.setID(UUID.randomUUID().toString());
+                pp.setBATCH_ID(batchId);
+                pp.setSLP_NAME(base.getSLP_NAME());
+                pp.setTYPHOON_CODE(typhoonCode);
+                pp.setTYPE(type);
+                pp.setTM((String) p.get("tm"));
+                pp.setSW((Double) p.get("upz"));
+                pp.setXSL((Double) p.get("xsl"));
+                processList.add(pp);
+            }
+        }
+    }
+
+    /** 把过程快照还原成前端约定的 [{tm, upz, xsl}] 结构 */
+    private List<Map<String, Object>> buildProcessFromSnapshot(List<ESSlpModelProcessPojo> procList) {
+        List<Map<String, Object>> process = new ArrayList<>();
+        if (procList == null) return process;
+        for (ESSlpModelProcessPojo pp : procList) {
+            Map<String, Object> p = new LinkedHashMap<>();
+            p.put("tm", pp.getTM());
+            p.put("upz", pp.getSW());
+            p.put("xsl", pp.getXSL());
+            process.add(p);
+        }
+        return process;
     }
 
     /** 多ID取平均（水位原值）。isLast=true 取尾值(当前)，false 取首值(昨日) */

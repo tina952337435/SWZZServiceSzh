@@ -117,4 +117,8 @@ public class ST_PPTN_RPojo {
 
     private String SLP;// 水利片
 
+    private String DIR;
+    private String MAPSIZE;
+    private String ROTATE;
+
 }

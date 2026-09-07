@@ -157,31 +157,28 @@ public class TideTjServer {
     }
 
     /**
-     * 潮位站：最高/最低潮位、平均高潮位、平均水位、超警戒次数、潮警天数。
+     * 潮位站：最高/最低潮位、平均水位、超警时长取全时段过程数据的 max/min/avg/count；
+     * 平均高潮位、超警戒次数、潮警天数依赖 HLTDMK 高潮标记（1=高高潮、2=低高潮）。
      */
     private void fillTide(TideTjPojo dto, List<ST_TIDE_RPojo> rows, Double wrz, boolean hasWrz) {
-        List<ST_TIDE_RPojo> highs = rows.stream()
-                .filter(m -> m.getTDZ() != null && isHigh(m.getHLTDMK()))
-                .collect(Collectors.toList());
-        List<ST_TIDE_RPojo> lows = rows.stream()
-                .filter(m -> m.getTDZ() != null && isLow(m.getHLTDMK()))
-                .collect(Collectors.toList());
-
-        ST_TIDE_RPojo maxHigh = highs.stream()
+        // 最高/最低潮位：全时段所有潮位记录的最大/最小（不依赖 HLTDMK 标记）
+        ST_TIDE_RPojo maxRow = rows.stream()
+                .filter(m -> m.getTDZ() != null)
                 .max(Comparator.comparing(ST_TIDE_RPojo::getTDZ)).orElse(null);
-        ST_TIDE_RPojo minLow = lows.stream()
+        ST_TIDE_RPojo minRow = rows.stream()
+                .filter(m -> m.getTDZ() != null)
                 .min(Comparator.comparing(ST_TIDE_RPojo::getTDZ)).orElse(null);
 
-        if (maxHigh != null) {
-            dto.setMAXZ(round(maxHigh.getTDZ()));
-            dto.setMAXZTM(maxHigh.getTM());
+        if (maxRow != null) {
+            dto.setMAXZ(round(maxRow.getTDZ()));
+            dto.setMAXZTM(maxRow.getTM());
         }
-        if (minLow != null) {
-            dto.setMINZ(round(minLow.getTDZ()));
-            dto.setMINZTM(minLow.getTM());
+        if (minRow != null) {
+            dto.setMINZ(round(minRow.getTDZ()));
+            dto.setMINZTM(minRow.getTM());
         }
-        if (maxHigh != null && minLow != null) {
-            dto.setZF(round(maxHigh.getTDZ() - minLow.getTDZ()));
+        if (maxRow != null && minRow != null) {
+            dto.setZF(round(maxRow.getTDZ() - minRow.getTDZ()));
         }
 
         // 平均水位：全时段所有潮位记录的平均
@@ -190,6 +187,10 @@ public class TideTjServer {
             dto.setAVGZ(round(valid.stream().mapToDouble(ST_TIDE_RPojo::getTDZ).average().orElse(0)));
         }
 
+        // 平均高潮位、超警戒次数、潮警天数：依赖 HLTDMK 高潮标记（1=高高潮、2=低高潮）
+        List<ST_TIDE_RPojo> highs = rows.stream()
+                .filter(m -> m.getTDZ() != null && isHigh(m.getHLTDMK()))
+                .collect(Collectors.toList());
         if (!highs.isEmpty()) {
             dto.setAVGHZ(round(highs.stream().mapToDouble(ST_TIDE_RPojo::getTDZ).average().orElse(0)));
             if (hasWrz) {
@@ -255,10 +256,6 @@ public class TideTjServer {
 
     private boolean isHigh(String hlt) {
         return "1".equals(hlt) || "2".equals(hlt);
-    }
-
-    private boolean isLow(String hlt) {
-        return "3".equals(hlt) || "4".equals(hlt);
     }
 
     private Double round(double v) {

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.swzzmode.ESSlpModelResultData">
+    <select id="selectLatestBatchId" resultType="java.lang.String">
+        select BATCH_ID from (
+            select BATCH_ID, CREATE_TIME from ES_SLP_MODEL_RESULT
+            where TYPHOON_CODE = #{TYPHOON_CODE} and TYPE = #{TYPE}
+            order by CREATE_TIME desc
+        ) where ROWNUM = 1
+    </select>
+
+    <select id="selectListByBatch" resultType="swzzmodeserver.workserver.pojo.swzzmode.ESSlpModelResultPojo">
+        select ID, BATCH_ID, SLP_NAME, TYPHOON_CODE, TYPE,
+               SW, SW_TM, SW_YEST, SW_YEST_TM, XSL, XSL_YEST, JXSL, BXSL, XJJ_NYL, NYL, PLNL,
+               CONVERT(varchar(19), CREATE_TIME, 120) as CREATE_TIME
+        from ES_SLP_MODEL_RESULT
+        where BATCH_ID = #{BATCH_ID}
+        order by SLP_NAME
+    </select>
+
+    <insert id="insertBatch">
+        insert into ES_SLP_MODEL_RESULT
+        (ID, BATCH_ID, SLP_NAME, TYPHOON_CODE, TYPE, SW, SW_TM, SW_YEST, SW_YEST_TM, XSL, XSL_YEST, JXSL, BXSL, XJJ_NYL, NYL, PLNL, CREATE_TIME)
+        values
+        <foreach collection="list" item="pojo" separator=",">
+            (#{pojo.ID}, #{pojo.BATCH_ID}, #{pojo.SLP_NAME}, #{pojo.TYPHOON_CODE}, #{pojo.TYPE},
+             #{pojo.SW}, #{pojo.SW_TM}, #{pojo.SW_YEST}, #{pojo.SW_YEST_TM}, #{pojo.XSL}, #{pojo.XSL_YEST},
+             #{pojo.JXSL}, #{pojo.BXSL}, #{pojo.XJJ_NYL}, #{pojo.NYL}, #{pojo.PLNL}, sysdate)
+        </foreach>
+    </insert>
+
+    <delete id="deleteOldBatch">
+        delete from ES_SLP_MODEL_RESULT
+        where TYPHOON_CODE = #{TYPHOON_CODE} and TYPE = #{TYPE} and BATCH_ID != #{BATCH_ID}
+    </delete>
+</mapper>

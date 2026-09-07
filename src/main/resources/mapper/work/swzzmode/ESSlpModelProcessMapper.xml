@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.swzzmode.ESSlpModelProcessData">
+    <select id="selectListByBatch" resultType="swzzmodeserver.workserver.pojo.swzzmode.ESSlpModelProcessPojo">
+        select ID, BATCH_ID, SLP_NAME, TYPHOON_CODE, TYPE, TM, SW, XSL
+        from ES_SLP_MODEL_PROCESS
+        where BATCH_ID = #{BATCH_ID}
+        order by SLP_NAME, TM
+    </select>
+
+    <insert id="insertBatch">
+        insert into ES_SLP_MODEL_PROCESS
+        (ID, BATCH_ID, SLP_NAME, TYPHOON_CODE, TYPE, TM, SW, XSL)
+        values
+        <foreach collection="list" item="pojo" separator=",">
+            (#{pojo.ID}, #{pojo.BATCH_ID}, #{pojo.SLP_NAME}, #{pojo.TYPHOON_CODE}, #{pojo.TYPE},
+             #{pojo.TM}, #{pojo.SW}, #{pojo.XSL})
+        </foreach>
+    </insert>
+
+    <delete id="deleteOldBatch">
+        delete from ES_SLP_MODEL_PROCESS
+        where TYPHOON_CODE = #{TYPHOON_CODE} and TYPE = #{TYPE} and BATCH_ID != #{BATCH_ID}
+    </delete>
+</mapper>

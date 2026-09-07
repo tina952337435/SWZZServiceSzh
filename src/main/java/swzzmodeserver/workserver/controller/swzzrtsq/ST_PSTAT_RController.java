@@ -20,8 +20,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import swzzmodeserver.tools.DateUtil;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -856,5 +859,240 @@ public class ST_PSTAT_RController {
         }else {
             return new ResultUtils<>(userList, "操作成功",false,userList.size(),watch.getTime());
         }
+    }
+
+    //逐日降雨月统计表：入参 pid + 月份(yyyy年M月)，横向展开每日雨量并汇总
+    @RequestMapping("/MonthlyDailyRainReport")
+    public ResultUtils monthlyDailyRainReport(@RequestBody ColumnName param){
+        StopWatch watch = new StopWatch();
+        watch.start();
+
+        String pid = param.getPid() == null ? "" : param.getPid();
+        String monthStr = param.getStime() == null ? "" : param.getStime();
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        List<String> columns = new ArrayList<>();
+        List<Map<String, Object>> rows = new ArrayList<>();
+        Map<String, Object> summary = new LinkedHashMap<>();
+        result.put("columns", columns);
+        result.put("rows", rows);
+        result.put("summary", summary);
+
+        // 解析 yyyy年M月
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("^(\\d{4})年(\\d{1,2})月$").matcher(monthStr.trim());
+        if (pid.isEmpty() || !matcher.find()) {
+            return new ResultUtils<>(result, "入参需 pid 及月份(yyyy年M月)", false, 0L, watch.getTime());
+        }
+        int year = Integer.parseInt(matcher.group(1));
+        int month = Integer.parseInt(matcher.group(2));
+
+        LocalDate startDate = LocalDate.of(year, month, 1);
+        LocalDate endDate = startDate.plusMonths(1).minusDays(1);
+        int lastDay = endDate.getDayOfMonth();
+        String stime = startDate + " 00:00:00";
+        String etime = endDate + " 23:59:59";
+
+        // 1. 站点列表（按雨量分组 PID）
+        List<ST_STBPRP_B_QUPojo> quList = quData.selectList("", "", null, pid, null);
+        List<String> stcdList = new ArrayList<>();
+        if (quList != null) {
+            for (ST_STBPRP_B_QUPojo q : quList) {
+                if (q.getSTCD() != null && !q.getSTCD().isEmpty()) {
+                    stcdList.add(q.getSTCD());
+                }
+            }
+        }
+
+        // 2. 基础站信息（站名/行政区/报汛级别）
+        Map<String, ST_STBPRP_BPojo> stbMap = new HashMap<>();
+        if (!stcdList.isEmpty()) {
+            List<ST_STBPRP_BPojo> stbList = stbprpBData.selectList(stcdList, null);
+            if (stbList != null) {
+                for (ST_STBPRP_BPojo b : stbList) {
+                    if (b.getSTCD() != null) {
+                        stbMap.put(b.getSTCD(), b);
+                    }
+                }
+            }
+        }
+
+        // 3. 整月日雨量（STTDRCD='1'，IDTM 已还原为水文日当天 08:00）
+        List<ST_PSTAT_RPojo> rainList = stcdList.isEmpty() ? Collections.emptyList()
+                : data.selectListDay(stcdList, stime, etime, Arrays.asList("1"));
+
+        Map<String, Map<Integer, Double>> stcdDayMap = new LinkedHashMap<>();
+        for (String stcd : stcdList) {
+            stcdDayMap.put(stcd, new LinkedHashMap<>());
+        }
+        if (rainList != null) {
+            for (ST_PSTAT_RPojo p : rainList) {
+                if (p.getSTCD() == null || p.getIDTM() == null || p.getACCP() == null || p.getIDTM().length() < 10) {
+                    continue;
+                }
+                Map<Integer, Double> dayMap = stcdDayMap.get(p.getSTCD());
+                if (dayMap == null) {
+                    continue;
+                }
+                int d = Integer.parseInt(p.getIDTM().substring(8, 10));
+                dayMap.merge(d, p.getACCP(), Double::sum);
+            }
+        }
+
+        // 4. 表头
+        columns.add("序号");
+        columns.add("站名");
+        columns.add("区");
+        for (int d = 1; d <= lastDay; d++) {
+            columns.add(String.valueOf(d));
+        }
+        columns.add("累计雨量");
+        columns.add("月最大雨量");
+        columns.add("发生时间");
+        columns.add("降雨日数");
+        columns.add("测站类型");
+        columns.add("报汛级别");
+
+        // 5. 逐站构建 rows，并顺带收集 top3 与各站月累计
+        List<RainEvent> events = new ArrayList<>();
+        Map<String, Double> stcdSumMap = new LinkedHashMap<>();
+
+        int no = 1;
+        for (String stcd : stcdList) {
+            ST_STBPRP_BPojo b = stbMap.get(stcd);
+            Map<Integer, Double> dayMap = stcdDayMap.getOrDefault(stcd, Collections.emptyMap());
+
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("no", no++);
+            row.put("stnm", b != null ? b.getSTNM() : null);
+            row.put("addvnm", b != null ? mergeAddvnm(b.getADDVNM()) : null);
+
+            List<Map<String, Object>> days = new ArrayList<>();
+            double sum = 0;
+            double max = 0;
+            int maxDay = 0;
+            int rainyDays = 0;
+            for (int d = 1; d <= lastDay; d++) {
+                Double v = dayMap.get(d);
+                double val = v == null ? 0 : v;
+                Map<String, Object> dm = new LinkedHashMap<>();
+                dm.put("d", d);
+                dm.put("v", round1(val));
+                days.add(dm);
+
+                if (v != null) {
+                    sum += val;
+                    if (val > max) {
+                        max = val;
+                        maxDay = d;
+                    }
+                    if (val >= 0.1) {
+                        rainyDays++;
+                    }
+                    if (val > 0) {
+                        RainEvent ev = new RainEvent();
+                        ev.value = val;
+                        ev.date = String.format("%02d-%02d", month, d);
+                        ev.station = b != null ? b.getSTNM() : null;
+                        events.add(ev);
+                    }
+                }
+            }
+
+            row.put("days", days);
+            row.put("sum", round1(sum));
+            row.put("max", round1(max));
+            row.put("maxDate", maxDay > 0 ? String.format("%02d-%02d", month, maxDay) : null);
+            row.put("rainyDays", rainyDays);
+            row.put("sttp", b != null ? b.getSTTP() : null);
+            row.put("frgrd", b != null ? b.getFRGRD() : null);
+
+            stcdSumMap.put(stcd, sum);
+            rows.add(row);
+        }
+
+        // 6. 每日统计（每日最大雨量站及雨量、日平均面雨量）
+        List<Map<String, Object>> daily = new ArrayList<>();
+        int stationCount = stcdList.size();
+        for (int d = 1; d <= lastDay; d++) {
+            double maxVal = 0;
+            String maxStation = null;
+            double sum = 0;
+            for (String stcd : stcdList) {
+                Double v = stcdDayMap.get(stcd).get(d);
+                if (v != null) {
+                    sum += v;
+                    if (v > maxVal) {
+                        maxVal = v;
+                        ST_STBPRP_BPojo b = stbMap.get(stcd);
+                        maxStation = b != null ? b.getSTNM() : null;
+                    }
+                }
+            }
+            Map<String, Object> dm = new LinkedHashMap<>();
+            dm.put("day", d);
+            dm.put("maxStation", maxStation);
+            dm.put("maxValue", round1(maxVal));
+            dm.put("avgValue", round1(stationCount == 0 ? 0 : sum / stationCount));
+            daily.add(dm);
+        }
+
+        // 7. 前三大日雨量
+        events.sort((a, b2) -> Double.compare(b2.value, a.value));
+        List<Map<String, Object>> top3 = new ArrayList<>();
+        for (int i = 0; i < Math.min(3, events.size()); i++) {
+            RainEvent ev = events.get(i);
+            Map<String, Object> tm = new LinkedHashMap<>();
+            tm.put("rank", i + 1);
+            tm.put("value", round1(ev.value));
+            tm.put("date", ev.date);
+            tm.put("station", ev.station);
+            top3.add(tm);
+        }
+
+        // 8. 最大月雨量及站名、平均月雨量
+        double maxMonthVal = 0;
+        String maxMonthStation = null;
+        for (Map.Entry<String, Double> e : stcdSumMap.entrySet()) {
+            if (e.getValue() > maxMonthVal) {
+                maxMonthVal = e.getValue();
+                ST_STBPRP_BPojo b = stbMap.get(e.getKey());
+                maxMonthStation = b != null ? b.getSTNM() : null;
+            }
+        }
+        double sumAll = stcdSumMap.values().stream().mapToDouble(Double::doubleValue).sum();
+        double avgMonth = stationCount == 0 ? 0 : sumAll / stationCount;
+
+        Map<String, Object> maxMonth = new LinkedHashMap<>();
+        maxMonth.put("value", round1(maxMonthVal));
+        maxMonth.put("station", maxMonthStation);
+
+        summary.put("daily", daily);
+        summary.put("top3", top3);
+        summary.put("maxMonth", maxMonth);
+        summary.put("avgMonth", round1(avgMonth));
+
+        watch.stop();
+        return new ResultUtils<>(result, "操作成功", true, rows.size(), watch.getTime());
+    }
+
+    private Double round1(double v) {
+        return BigDecimal.valueOf(v).setScale(1, RoundingMode.HALF_UP).doubleValue();
+    }
+
+    /**
+     * 行政区合并：中心城区（徐汇/黄浦/杨浦/长宁/普陀/虹口/静安）统一为"中心城区"，其余区原样返回
+     */
+    private String mergeAddvnm(String addvnm) {
+        if (addvnm == null) {
+            return null;
+        }
+        String zhongxin = "中心城区,徐汇区,黄浦区,杨浦区,长宁区,普陀区,虹口区,静安区";
+        return zhongxin.contains(addvnm) ? "中心城区" : addvnm;
+    }
+
+    private static class RainEvent {
+        double value;
+        String date;
+        String station;
     }
 }
