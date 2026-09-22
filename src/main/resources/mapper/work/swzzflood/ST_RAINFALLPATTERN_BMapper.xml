@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.swzzflood.ST_RAINFALLPATTERN_BData">
+    <select id="selectList" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_RAINFALLPATTERN_BPojo">
+        select * from ST_RAINFALLPATTERN_B
+        <where>
+            <if test="key != null and key != ''">
+                and (TYPE like '%' || #{key} || '%' or TYPENAME like '%' || #{key} || '%')
+            </if>
+        </where>
+    </select>
+    <select id="selectOne" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_RAINFALLPATTERN_BPojo">
+        select * from ST_RAINFALLPATTERN_B
+        where TYPE = #{TYPE}
+    </select>
+    <insert id="insertOne">
+        insert into ST_RAINFALLPATTERN_B
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="TYPE != null and TYPE != ''">
+                TYPE,
+            </if>
+            <if test="TYPENAME != null and TYPENAME != ''">
+                TYPENAME,
+            </if>
+            <if test="VALUEONE != null">
+                VALUEONE,
+            </if>
+            <if test="VALUETWO != null">
+                VALUETWO,
+            </if>
+            <if test="VALUETHREE != null">
+                VALUETHREE,
+            </if>
+            <if test="VALUEFOUR != null">
+                VALUEFOUR,
+            </if>
+            <if test="VALUEFIVE != null">
+                VALUEFIVE,
+            </if>
+            <if test="VALUESIX != null">
+                VALUESIX,
+            </if>
+            <if test="TOTALVALUE != null">
+                TOTALVALUE,
+            </if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="TYPE != null and TYPE != ''">
+                #{TYPE},
+            </if>
+            <if test="TYPENAME != null and TYPENAME != ''">
+                #{TYPENAME},
+            </if>
+            <if test="VALUEONE != null">
+                #{VALUEONE},
+            </if>
+            <if test="VALUETWO != null">
+                #{VALUETWO},
+            </if>
+            <if test="VALUETHREE != null">
+                #{VALUETHREE},
+            </if>
+            <if test="VALUEFOUR != null">
+                #{VALUEFOUR},
+            </if>
+            <if test="VALUEFIVE != null">
+                #{VALUEFIVE},
+            </if>
+            <if test="VALUESIX != null">
+                #{VALUESIX},
+            </if>
+            <if test="TOTALVALUE != null">
+                #{TOTALVALUE},
+            </if>
+        </trim>
+    </insert>
+    <update id="upDateOne">
+        update ST_RAINFALLPATTERN_B
+        <set>
+            <if test="TYPENAME != null and TYPENAME != ''">
+                TYPENAME = #{TYPENAME},
+            </if>
+            <if test="VALUEONE != null">
+                VALUEONE = #{VALUEONE},
+            </if>
+            <if test="VALUETWO != null">
+                VALUETWO = #{VALUETWO},
+            </if>
+            <if test="VALUETHREE != null">
+                VALUETHREE = #{VALUETHREE},
+            </if>
+            <if test="VALUEFOUR != null">
+                VALUEFOUR = #{VALUEFOUR},
+            </if>
+            <if test="VALUEFIVE != null">
+                VALUEFIVE = #{VALUEFIVE},
+            </if>
+            <if test="VALUESIX != null">
+                VALUESIX = #{VALUESIX},
+            </if>
+            <if test="TOTALVALUE != null">
+                TOTALVALUE = #{TOTALVALUE},
+            </if>
+        </set>
+        where TYPE = #{TYPE}
+    </update>
+    <delete id="deleteOne">
+        delete from ST_RAINFALLPATTERN_B where TYPE = #{TYPE}
+    </delete>
+    <insert id="insertALL" parameterType="swzzmodeserver.workserver.pojo.swzzflood.ST_RAINFALLPATTERN_BPojo">
+        insert into ST_RAINFALLPATTERN_B(
+            TYPE,
+            TYPENAME,
+            VALUEONE,
+            VALUETWO,
+            VALUETHREE,
+            VALUEFOUR,
+            VALUEFIVE,
+            VALUESIX,
+            TOTALVALUE
+            ) values
+        <foreach collection="bpPojo" item="obj" separator=",">
+            (
+            #{obj.TYPE},
+            #{obj.TYPENAME},
+            #{obj.VALUEONE},
+            #{obj.VALUETWO},
+            #{obj.VALUETHREE},
+            #{obj.VALUEFOUR},
+            #{obj.VALUEFIVE},
+            #{obj.VALUESIX},
+            #{obj.TOTALVALUE}
+            )
+        </foreach>
+    </insert>
+    <update id="updateALL" parameterType="list">
+        <foreach collection="bpPojo" open="begin" close=";end;" item="obj" separator=";">
+            update ST_RAINFALLPATTERN_B
+            <set>
+                <if test="obj.TYPENAME != null and obj.TYPENAME != ''">
+                    TYPENAME = #{obj.TYPENAME},
+                </if>
+                <if test="obj.VALUEONE != null">
+                    VALUEONE = #{obj.VALUEONE},
+                </if>
+                <if test="obj.VALUETWO != null">
+                    VALUETWO = #{obj.VALUETWO},
+                </if>
+                <if test="obj.VALUETHREE != null">
+                    VALUETHREE = #{obj.VALUETHREE},
+                </if>
+                <if test="obj.VALUEFOUR != null">
+                    VALUEFOUR = #{obj.VALUEFOUR},
+                </if>
+                <if test="obj.VALUEFIVE != null">
+                    VALUEFIVE = #{obj.VALUEFIVE},
+                </if>
+                <if test="obj.VALUESIX != null">
+                    VALUESIX = #{obj.VALUESIX},
+                </if>
+                <if test="obj.TOTALVALUE != null">
+                    TOTALVALUE = #{obj.TOTALVALUE},
+                </if>
+            </set>
+            where TYPE = #{obj.TYPE}
+        </foreach>
+    </update>
+    <delete id="deleteALL" parameterType="list">
+        delete from ST_RAINFALLPATTERN_B where
+        <foreach collection="bpPojo" item="item" separator="or">
+            (TYPE = #{item.kID1})
+        </foreach>
+    </delete>
+</mapper>

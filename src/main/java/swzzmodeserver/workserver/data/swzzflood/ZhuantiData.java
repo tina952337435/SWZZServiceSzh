@@ -13,10 +13,11 @@ import java.util.List;
 @Component
 public interface ZhuantiData {
 
-    List<ZhuantiPojo> selectList(@Param("stcdList")List<String> stcdList);
+    List<ZhuantiPojo> selectList(@Param("stcdList") List<String> stcdList);
 
-    List<ZhuantiPojo> selectZhuanTiList(@Param("stcdList")List<String> stcdList,
-                                        @Param("ddwj")String ddwj);
+    List<ZhuantiPojo> selectZhuanTiList(@Param("stcdList") List<String> stcdList,
+            @Param("ddwj") String ddwj,
+            @Param("key") String key);
 
     Integer insertOne(ZhuantiPojo pojo);
 

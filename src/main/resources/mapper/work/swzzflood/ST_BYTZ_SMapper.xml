@@ -1,0 +1,230 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.swzzflood.ST_BYTZ_SData">
+    <select id="selectList" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_BYTZ_SPojo">
+        select * from ST_BYTZ_S
+        <where>
+            <if test="key != null and key != ''">
+                and (BYID like '%' || #{key} || '%' or STCD like '%' || #{key} || '%' or BYZX like '%' || #{key} || '%' or RTYPE like '%' || #{key} || '%' or COMMENTS like '%' || #{key} || '%')
+            </if>
+        </where>
+    </select>
+    <select id="selectOne" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_BYTZ_SPojo">
+        select * from ST_BYTZ_S
+        where BYID = #{BYID}
+    </select>
+    <insert id="insertOne">
+        insert into ST_BYTZ_S
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="BYID != null and BYID != ''">
+                BYID,
+            </if>
+            <if test="STCD != null and STCD != ''">
+                STCD,
+            </if>
+            <if test="MNTH != null">
+                MNTH,
+            </if>
+            <if test="DRP != null">
+                DRP,
+            </if>
+            <if test="MYDAVW != null">
+                MYDAVW,
+            </if>
+            <if test="BGYR != null">
+                BGYR,
+            </if>
+            <if test="TYPE != null">
+                TYPE,
+            </if>
+            <if test="STYPE != null">
+                STYPE,
+            </if>
+            <if test="BYZX != null and BYZX != ''">
+                BYZX,
+            </if>
+            <if test="RTYPE != null and RTYPE != ''">
+                RTYPE,
+            </if>
+            <if test="RLEVEL != null">
+                RLEVEL,
+            </if>
+            <if test="COMMENTS != null and COMMENTS != ''">
+                COMMENTS,
+            </if>
+            <if test="MODITIME != null">
+                MODITIME,
+            </if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="BYID != null and BYID != ''">
+                #{BYID},
+            </if>
+            <if test="STCD != null and STCD != ''">
+                #{STCD},
+            </if>
+            <if test="MNTH != null">
+                #{MNTH},
+            </if>
+            <if test="DRP != null">
+                #{DRP},
+            </if>
+            <if test="MYDAVW != null">
+                #{MYDAVW},
+            </if>
+            <if test="BGYR != null">
+                #{BGYR},
+            </if>
+            <if test="TYPE != null">
+                #{TYPE},
+            </if>
+            <if test="STYPE != null">
+                #{STYPE},
+            </if>
+            <if test="BYZX != null and BYZX != ''">
+                #{BYZX},
+            </if>
+            <if test="RTYPE != null and RTYPE != ''">
+                #{RTYPE},
+            </if>
+            <if test="RLEVEL != null">
+                #{RLEVEL},
+            </if>
+            <if test="COMMENTS != null and COMMENTS != ''">
+                #{COMMENTS},
+            </if>
+            <if test="MODITIME != null">
+                #{MODITIME},
+            </if>
+        </trim>
+    </insert>
+    <update id="upDateOne">
+        update ST_BYTZ_S
+        <set>
+            <if test="STCD != null and STCD != ''">
+                STCD = #{STCD},
+            </if>
+            <if test="MNTH != null">
+                MNTH = #{MNTH},
+            </if>
+            <if test="DRP != null">
+                DRP = #{DRP},
+            </if>
+            <if test="MYDAVW != null">
+                MYDAVW = #{MYDAVW},
+            </if>
+            <if test="BGYR != null">
+                BGYR = #{BGYR},
+            </if>
+            <if test="TYPE != null">
+                TYPE = #{TYPE},
+            </if>
+            <if test="STYPE != null">
+                STYPE = #{STYPE},
+            </if>
+            <if test="BYZX != null and BYZX != ''">
+                BYZX = #{BYZX},
+            </if>
+            <if test="RTYPE != null and RTYPE != ''">
+                RTYPE = #{RTYPE},
+            </if>
+            <if test="RLEVEL != null">
+                RLEVEL = #{RLEVEL},
+            </if>
+            <if test="COMMENTS != null and COMMENTS != ''">
+                COMMENTS = #{COMMENTS},
+            </if>
+            <if test="MODITIME != null">
+                MODITIME = #{MODITIME},
+            </if>
+        </set>
+        where BYID = #{BYID}
+    </update>
+    <delete id="deleteOne">
+        delete from ST_BYTZ_S where BYID = #{BYID}
+    </delete>
+    <insert id="insertALL" parameterType="swzzmodeserver.workserver.pojo.swzzflood.ST_BYTZ_SPojo">
+        insert into ST_BYTZ_S(
+            BYID,
+            STCD,
+            MNTH,
+            DRP,
+            MYDAVW,
+            BGYR,
+            TYPE,
+            STYPE,
+            BYZX,
+            RTYPE,
+            RLEVEL,
+            COMMENTS,
+            MODITIME
+            ) values
+        <foreach collection="bpPojo" item="obj" separator=",">
+            (
+            #{obj.BYID},
+            #{obj.STCD},
+            #{obj.MNTH},
+            #{obj.DRP},
+            #{obj.MYDAVW},
+            #{obj.BGYR},
+            #{obj.TYPE},
+            #{obj.STYPE},
+            #{obj.BYZX},
+            #{obj.RTYPE},
+            #{obj.RLEVEL},
+            #{obj.COMMENTS},
+            #{obj.MODITIME}
+            )
+        </foreach>
+    </insert>
+    <update id="updateALL" parameterType="list">
+        <foreach collection="bpPojo" open="begin" close=";end;" item="obj" separator=";">
+            update ST_BYTZ_S
+            <set>
+                <if test="obj.STCD != null and obj.STCD != ''">
+                    STCD = #{obj.STCD},
+                </if>
+                <if test="obj.MNTH != null">
+                    MNTH = #{obj.MNTH},
+                </if>
+                <if test="obj.DRP != null">
+                    DRP = #{obj.DRP},
+                </if>
+                <if test="obj.MYDAVW != null">
+                    MYDAVW = #{obj.MYDAVW},
+                </if>
+                <if test="obj.BGYR != null">
+                    BGYR = #{obj.BGYR},
+                </if>
+                <if test="obj.TYPE != null">
+                    TYPE = #{obj.TYPE},
+                </if>
+                <if test="obj.STYPE != null">
+                    STYPE = #{obj.STYPE},
+                </if>
+                <if test="obj.BYZX != null and obj.BYZX != ''">
+                    BYZX = #{obj.BYZX},
+                </if>
+                <if test="obj.RTYPE != null and obj.RTYPE != ''">
+                    RTYPE = #{obj.RTYPE},
+                </if>
+                <if test="obj.RLEVEL != null">
+                    RLEVEL = #{obj.RLEVEL},
+                </if>
+                <if test="obj.COMMENTS != null and obj.COMMENTS != ''">
+                    COMMENTS = #{obj.COMMENTS},
+                </if>
+                <if test="obj.MODITIME != null">
+                    MODITIME = #{obj.MODITIME},
+                </if>
+            </set>
+            where BYID = #{obj.BYID}
+        </foreach>
+    </update>
+    <delete id="deleteALL" parameterType="list">
+        delete from ST_BYTZ_S where
+        <foreach collection="bpPojo" item="item" separator="or">
+            (BYID = #{item.kID1})
+        </foreach>
+    </delete>
+</mapper>

@@ -5,10 +5,10 @@
         select * from wds.TSDB
         <where>
             <if test="stime != null and stime != ''">
-                <![CDATA[ and "TIME" >=to_date('${stime}','YYYY-MM-DD HH24:MI:SS') ]]>
+                <![CDATA[ and "TIME" >=to_date(#{stime},'YYYY-MM-DD HH24:MI:SS') ]]>
             </if>
             <if test="etime != null and etime != ''">
-                <![CDATA[ and "TIME" <=to_date('${etime}','YYYY-MM-DD HH24:MI:SS')]]>
+                <![CDATA[ and "TIME" <=to_date(#{etime},'YYYY-MM-DD HH24:MI:SS')]]>
             </if>
             <if test="stcdList != null and stcdList.size() > 0">
                 and "SENID" in
@@ -24,10 +24,10 @@
         select * from wds.TSDB
         <where>
             <if test="stime != null and stime != ''">
-                <![CDATA[ and "TIME" >=to_date('${stime}','YYYY-MM-DD HH24:MI:SS') ]]>
+                <![CDATA[ and "TIME" >=to_date(#{stime},'YYYY-MM-DD HH24:MI:SS') ]]>
             </if>
             <if test="etime != null and etime != ''">
-                <![CDATA[ and "TIME" <=to_date('${etime}','YYYY-MM-DD HH24:MI:SS') ]]>
+                <![CDATA[ and "TIME" <=to_date(#{etime},'YYYY-MM-DD HH24:MI:SS') ]]>
             </if>
             <if test="stcdList != null and stcdList.size() > 0">
                 and "SENID" in

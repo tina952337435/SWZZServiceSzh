@@ -5,10 +5,10 @@
         select "SENID" as senid, "TIME" as time, "IFCH" as ifch, "FACTV" as factv, "CYCLE" as cycle, "STATE" as state, "TS" as ts from  wds.rtev
         <where>
             <if test="stime != null and stime != ''">
-                <![CDATA[ and "TIME" >=to_date('${stime}','YYYY-MM-DD HH24:MI:SS') ]]>
+                <![CDATA[ and "TIME" >=to_date(#{stime},'YYYY-MM-DD HH24:MI:SS') ]]>
             </if>
             <if test="etime != null and etime != ''">
-                <![CDATA[ and "TIME" <=to_date('${etime}','YYYY-MM-DD HH24:MI:SS')]]>
+                <![CDATA[ and "TIME" <=to_date(#{etime},'YYYY-MM-DD HH24:MI:SS')]]>
             </if>
             <if test="stcdList != null and stcdList.size() > 0">
                 and  "SENID"  in
@@ -38,10 +38,10 @@
                 </foreach>
             </if>
             <if test="stime != null and stime != ''">
-                <![CDATA[ and "TIME" >= to_date('${stime}','YYYY-MM-DD HH24:MI:SS') ]]>
+                <![CDATA[ and "TIME" >= to_date(#{stime},'YYYY-MM-DD HH24:MI:SS') ]]>
             </if>
             <if test="etime != null and etime != ''">
-                <![CDATA[ and "TIME" <= to_date('${etime}','YYYY-MM-DD HH24:MI:SS') ]]>
+                <![CDATA[ and "TIME" <= to_date(#{etime},'YYYY-MM-DD HH24:MI:SS') ]]>
             </if>
         </where>
         order by "TIME" asc
@@ -64,7 +64,7 @@
                 </foreach>
             </if>
             <if test="stime != null and stime != ''">
-                <![CDATA[ and "TIME" > to_date('${stime}','YYYY-MM-DD HH24:MI:SS') ]]>
+                <![CDATA[ and "TIME" > to_date(#{stime},'YYYY-MM-DD HH24:MI:SS') ]]>
             </if>
             <![CDATA[ and "FACTV" < 10 ]]>
         </where>
@@ -89,10 +89,10 @@
                 </foreach>
             </if>
             <if test="stime != null and stime != ''">
-                <![CDATA[ and "TIME" >= to_date('${stime}','YYYY-MM-DD HH24:MI:SS') ]]>
+                <![CDATA[ and "TIME" >= to_date(#{stime},'YYYY-MM-DD HH24:MI:SS') ]]>
             </if>
             <if test="etime != null and etime != ''">
-                <![CDATA[ and "TIME" <= to_date('${etime}','YYYY-MM-DD HH24:MI:SS') ]]>
+                <![CDATA[ and "TIME" <= to_date(#{etime},'YYYY-MM-DD HH24:MI:SS') ]]>
             </if>
             <![CDATA[ and "FACTV" < 10 ]]>
         </where>
@@ -113,7 +113,7 @@
                 </foreach>
             </if>
             <if test="stime != null and stime != ''">
-                <![CDATA[ and "TIME" > to_date('${stime}','YYYY-MM-DD HH24:MI:SS') ]]>
+                <![CDATA[ and "TIME" > to_date(#{stime},'YYYY-MM-DD HH24:MI:SS') ]]>
             </if>
         </where>
         order by "TIME" asc
@@ -132,10 +132,10 @@
                 </foreach>
             </if>
             <if test="stime != null and stime != ''">
-                <![CDATA[ and "TIME" >= to_date('${stime}','YYYY-MM-DD HH24:MI:SS') ]]>
+                <![CDATA[ and "TIME" >= to_date(#{stime},'YYYY-MM-DD HH24:MI:SS') ]]>
             </if>
             <if test="etime != null and etime != ''">
-                <![CDATA[ and "TIME" <= to_date('${etime}','YYYY-MM-DD HH24:MI:SS') ]]>
+                <![CDATA[ and "TIME" <= to_date(#{etime},'YYYY-MM-DD HH24:MI:SS') ]]>
             </if>
         </where>
         order by "TIME" asc
@@ -155,10 +155,10 @@
                 </foreach>
             </if>
             <if test="stime != null and stime != ''">
-                <![CDATA[ and "TIME" > to_date('${stime}','YYYY-MM-DD HH24:MI:SS') ]]>
+                <![CDATA[ and "TIME" > to_date(#{stime},'YYYY-MM-DD HH24:MI:SS') ]]>
             </if>
             <if test="etime != null and etime != ''">
-                <![CDATA[ and "TIME" <= to_date('${etime}','YYYY-MM-DD HH24:MI:SS') ]]>
+                <![CDATA[ and "TIME" <= to_date(#{etime},'YYYY-MM-DD HH24:MI:SS') ]]>
             </if>
         </where>
         <!-- and ROWNUM &lt;= 2000 -->

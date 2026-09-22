@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.swzzflood.ND_PPTN_RDAY2025Data">
+    <select id="selectList" resultType="swzzmodeserver.workserver.pojo.swzzflood.ND_PPTN_RDAY2025Pojo">
+        select * from ND_PPTN_RDAY2025
+        <where>
+            <if test="key != null and key != ''">
+                and (STCD like '%' || #{key} || '%')
+            </if>
+        </where>
+    </select>
+    <select id="selectOne" resultType="swzzmodeserver.workserver.pojo.swzzflood.ND_PPTN_RDAY2025Pojo">
+        select * from ND_PPTN_RDAY2025
+        where STCD = #{STCD} and TM = #{TM}
+    </select>
+    <insert id="insertOne">
+        insert into ND_PPTN_RDAY2025
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="STCD != null and STCD != ''">
+                STCD,
+            </if>
+            <if test="TM != null">
+                TM,
+            </if>
+            <if test="DRP != null">
+                DRP,
+            </if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="STCD != null and STCD != ''">
+                #{STCD},
+            </if>
+            <if test="TM != null">
+                #{TM},
+            </if>
+            <if test="DRP != null">
+                #{DRP},
+            </if>
+        </trim>
+    </insert>
+    <update id="upDateOne">
+        update ND_PPTN_RDAY2025
+        <set>
+            <if test="DRP != null">
+                DRP = #{DRP},
+            </if>
+        </set>
+        where STCD = #{STCD} and TM = #{TM}
+    </update>
+    <delete id="deleteOne">
+        delete from ND_PPTN_RDAY2025 where STCD = #{STCD} and TM = #{TM}
+    </delete>
+    <insert id="insertALL" parameterType="swzzmodeserver.workserver.pojo.swzzflood.ND_PPTN_RDAY2025Pojo">
+        insert into ND_PPTN_RDAY2025(
+            STCD,
+            TM,
+            DRP
+            ) values
+        <foreach collection="bpPojo" item="obj" separator=",">
+            (
+            #{obj.STCD},
+            #{obj.TM},
+            #{obj.DRP}
+            )
+        </foreach>
+    </insert>
+    <update id="updateALL" parameterType="list">
+        <foreach collection="bpPojo" open="begin" close=";end;" item="obj" separator=";">
+            update ND_PPTN_RDAY2025
+            <set>
+                <if test="obj.DRP != null">
+                    DRP = #{obj.DRP},
+                </if>
+            </set>
+            where STCD = #{obj.STCD} and TM = #{obj.TM}
+        </foreach>
+    </update>
+    <delete id="deleteALL" parameterType="list">
+        delete from ND_PPTN_RDAY2025 where
+        <foreach collection="bpPojo" item="item" separator="or">
+            (STCD = #{item.stcd} and TM = #{item.kID1})
+        </foreach>
+    </delete>
+</mapper>

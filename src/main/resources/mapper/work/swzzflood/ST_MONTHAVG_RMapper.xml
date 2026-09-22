@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.swzzflood.ST_MONTHAVG_RData">
+    <select id="selectList" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_MONTHAVG_RPojo">
+        select * from ST_MONTHAVG_R
+        <where>
+            <if test="stcd != null and stcd != ''">
+                and STCD = #{stcd}
+            </if>
+            <if test="type != null and type != ''">
+                and TYPE = #{type}
+            </if>
+            <if test="key != null and key != ''">
+                and REPLACE(TYPE, ' ', '') like '%' || REPLACE(#{key}, ' ', '') || '%'
+            </if>
+        </where>
+        order by AVGZ desc
+    </select>
+    <select id="selectOne" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_MONTHAVG_RPojo">
+        select * from ST_MONTHAVG_R
+        where STCD = #{STCD} and MONTH = #{MONTH} and TYPE = #{TYPE}
+    </select>
+    <insert id="insertOne">
+        insert into ST_MONTHAVG_R
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="STCD != null and STCD != ''">
+                STCD,
+            </if>
+            <if test="MONTH != null">
+                MONTH,
+            </if>
+            <if test="AVGZ != null">
+                AVGZ,
+            </if>
+            <if test="TYPE != null and TYPE != ''">
+                TYPE,
+            </if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="STCD != null and STCD != ''">
+                #{STCD},
+            </if>
+            <if test="MONTH != null">
+                #{MONTH},
+            </if>
+            <if test="AVGZ != null">
+                #{AVGZ},
+            </if>
+            <if test="TYPE != null and TYPE != ''">
+                #{TYPE},
+            </if>
+        </trim>
+    </insert>
+    <update id="upDateOne">
+        update ST_MONTHAVG_R
+        <set>
+            <if test="AVGZ != null">
+                AVGZ = #{AVGZ},
+            </if>
+        </set>
+        where STCD = #{STCD} and MONTH = #{MONTH} and TYPE = #{TYPE}
+    </update>
+    <delete id="deleteOne">
+        delete from ST_MONTHAVG_R where STCD = #{STCD} and MONTH = #{MONTH} and TYPE = #{TYPE}
+    </delete>
+
+    <insert id="insertALL" parameterType="swzzmodeserver.workserver.pojo.swzzflood.ST_MONTHAVG_RPojo">
+        insert into ST_MONTHAVG_R(
+            STCD,
+            MONTH,
+            AVGZ,
+            TYPE
+            ) values
+        <foreach collection="bpPojo" item="obj" separator=",">
+            (
+            #{obj.STCD,jdbcType=VARCHAR},
+            #{obj.MONTH,jdbcType=INTEGER},
+            #{obj.AVGZ,jdbcType=DOUBLE},
+            #{obj.TYPE,jdbcType=VARCHAR}
+            )
+        </foreach>
+    </insert>
+
+    <update id="updateALL" parameterType="list">
+        <foreach collection="bpPojo" open="begin" close=";end;" item="obj" separator=";">
+            update ST_MONTHAVG_R
+            <set>
+                <if test="obj.AVGZ != null">
+                    AVGZ = #{obj.AVGZ,jdbcType=DOUBLE},
+                </if>
+            </set>
+            where STCD = #{obj.STCD,jdbcType=VARCHAR} and MONTH = #{obj.MONTH,jdbcType=INTEGER} and TYPE = #{obj.TYPE,jdbcType=VARCHAR}
+        </foreach>
+    </update>
+
+    <delete id="deleteALL" parameterType="list">
+        delete from ST_MONTHAVG_R where
+        <foreach collection="bpPojo" item="item" separator="or">
+            (
+            STCD = #{item.stcd,jdbcType=VARCHAR}
+            and MONTH = #{item.kID1,jdbcType=INTEGER}
+            and TYPE = #{item.kID2,jdbcType=VARCHAR}
+            )
+        </foreach>
+    </delete>
+</mapper>

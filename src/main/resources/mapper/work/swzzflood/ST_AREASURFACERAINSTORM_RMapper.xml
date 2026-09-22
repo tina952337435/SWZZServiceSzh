@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.swzzflood.ST_AREASURFACERAINSTORM_RData">
+    <select id="selectList" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_AREASURFACERAINSTORM_RPojo">
+        select * from ST_AREASURFACERAINSTORM_R
+        <where>
+            <if test="key != null and key != ''">
+                and (STCD like '%' || #{key} || '%' or TYPE like '%' || #{key} || '%')
+            </if>
+        </where>
+    </select>
+    <select id="selectOne" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_AREASURFACERAINSTORM_RPojo">
+        select * from ST_AREASURFACERAINSTORM_R
+        where STCD = #{STCD} and TM = #{TM} and TYPE = #{TYPE}
+    </select>
+    <insert id="insertOne">
+        insert into ST_AREASURFACERAINSTORM_R
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="STCD != null and STCD != ''">
+                STCD,
+            </if>
+            <if test="TM != null">
+                TM,
+            </if>
+            <if test="SDRP != null">
+                SDRP,
+            </if>
+            <if test="TYPE != null and TYPE != ''">
+                TYPE,
+            </if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="STCD != null and STCD != ''">
+                #{STCD},
+            </if>
+            <if test="TM != null">
+                #{TM},
+            </if>
+            <if test="SDRP != null">
+                #{SDRP},
+            </if>
+            <if test="TYPE != null and TYPE != ''">
+                #{TYPE},
+            </if>
+        </trim>
+    </insert>
+    <update id="upDateOne">
+        update ST_AREASURFACERAINSTORM_R
+        <set>
+            <if test="SDRP != null">
+                SDRP = #{SDRP},
+            </if>
+        </set>
+        where STCD = #{STCD} and TM = #{TM} and TYPE = #{TYPE}
+    </update>
+    <delete id="deleteOne">
+        delete from ST_AREASURFACERAINSTORM_R where STCD = #{STCD} and TM = #{TM} and TYPE = #{TYPE}
+    </delete>
+    <insert id="insertALL" parameterType="swzzmodeserver.workserver.pojo.swzzflood.ST_AREASURFACERAINSTORM_RPojo">
+        insert into ST_AREASURFACERAINSTORM_R(
+            STCD,
+            TM,
+            SDRP,
+            TYPE
+            ) values
+        <foreach collection="bpPojo" item="obj" separator=",">
+            (
+            #{obj.STCD},
+            #{obj.TM},
+            #{obj.SDRP},
+            #{obj.TYPE}
+            )
+        </foreach>
+    </insert>
+    <update id="updateALL" parameterType="list">
+        <foreach collection="bpPojo" open="begin" close=";end;" item="obj" separator=";">
+            update ST_AREASURFACERAINSTORM_R
+            <set>
+                <if test="obj.SDRP != null">
+                    SDRP = #{obj.SDRP},
+                </if>
+            </set>
+            where STCD = #{obj.STCD} and TM = #{obj.TM} and TYPE = #{obj.TYPE}
+        </foreach>
+    </update>
+    <delete id="deleteALL" parameterType="list">
+        delete from ST_AREASURFACERAINSTORM_R where
+        <foreach collection="bpPojo" item="item" separator="or">
+            (STCD = #{item.stcd} and TM = #{item.kID1} and TYPE = #{item.kID2})
+        </foreach>
+    </delete>
+</mapper>

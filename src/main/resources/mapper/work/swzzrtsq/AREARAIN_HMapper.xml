@@ -31,7 +31,7 @@
         WHERE "STCD" = #{stcd}
         <choose>
             <when test="etime != null and etime!=''">
-                AND "TM" &gt;= (TO_TIMESTAMP(#{etime} , 'YYYY-MM-DD HH24:MI:SS')- INTERVAL '${hours}' HOUR)
+                AND "TM" &gt;= (TO_TIMESTAMP(#{etime} , 'YYYY-MM-DD HH24:MI:SS')- INTERVAL #{hours} HOUR)
                 AND "TM" &lt;= #{etime}
             </when>
             <otherwise>
@@ -52,7 +52,7 @@
         <choose>
             <when test="etime != null and etime!=''">
                 <!-- 情况 A: 传入了具体时间 -->
-                AND "TM" &gt;= (TO_TIMESTAMP(#{etime} , 'YYYY-MM-DD HH24:MI:SS') - INTERVAL '${limitHours}'  HOUR )
+                AND "TM" &gt;= (TO_TIMESTAMP(#{etime} , 'YYYY-MM-DD HH24:MI:SS') - INTERVAL #{limitHours} HOUR )
                 AND "TM" &lt;= #{etime}
             </when>
             <otherwise>

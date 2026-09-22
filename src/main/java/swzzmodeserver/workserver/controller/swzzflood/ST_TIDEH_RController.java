@@ -251,10 +251,6 @@ public class ST_TIDEH_RController {
     public ResultUtils findResultTJ(@RequestBody ParamField paramField){
         StopWatch watch = new StopWatch();
         watch.start();
-        StringBuilder sql = new StringBuilder();
-        sql.append("select r.*, h.TDZ as HTDZ, r.TDZ - h.TDZ as TDZZS ");
-        sql.append("from ST_TIDEH_R h inner join ST_TIDE_R r on h.STCD = r.STCD and h.TM = r.TM ");
-
         String stcds = "63401750,62701710,63405800,63401100,63401500,63405900";
         if (paramField.getStcd() != null) {
             stcds = paramField.getStcd();
@@ -272,9 +268,6 @@ public class ST_TIDEH_RController {
         if (paramField.getKwtxt() != null) {
             TDPTN = paramField.getKwtxt();
         }
-        sql.append(" and r.TDPTN = '").append(TDPTN).append("'");
-        sql.append(" order by r.tm asc");
-
         List<ST_TIDEH_RParam> userList =stTideData.selectTideTJ(aggStcd,stime,etime,TDPTN);
 
 

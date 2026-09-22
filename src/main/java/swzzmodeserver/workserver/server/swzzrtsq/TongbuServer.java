@@ -11,11 +11,14 @@ import swzzmodeserver.tools.javalog;
 import swzzmodeserver.workserver.data.swzzdata.EmergencyResponseInfoData;
 import swzzmodeserver.workserver.data.swzzflood.RTSQData;
 import swzzmodeserver.workserver.data.swzzqxsj.St_areatide_rybData;
+import swzzmodeserver.workserver.data.share.ShareST_WAS_RData;
+import swzzmodeserver.workserver.data.zongzhan.ZongzhanYjxyData;
 import swzzmodeserver.workserver.data.swzzrtsq.*;
 import swzzmodeserver.workserver.data.swzzwater.ST_GATE_RData;
 import swzzmodeserver.workserver.data.wds.RTEVData;
 import swzzmodeserver.workserver.data.wds.TSDBData;
 import swzzmodeserver.workserver.pojo.swzzmode.ES_ZHANDIANDATAPojo;
+import swzzmodeserver.workserver.pojo.share.ShareST_WAS_RPojo;
 import swzzmodeserver.workserver.pojo.swzzrtsq.*;
 import swzzmodeserver.workserver.pojo.swzzrtsq.ChuLaoBengZhaResponse.GateWasData;
 import swzzmodeserver.workserver.pojo.swzzrtsq.ChuLaoBengZhaResponse.ResultItem;
@@ -95,6 +98,12 @@ public class TongbuServer {
     private RTSQST_WAS_RData rtsqstWasRData;
 
     @Autowired
+    private ShareST_WAS_RData shareST_WAS_RData;
+
+    @Autowired
+    private ZongzhanYjxyData zongzhanYjxyData;
+
+    @Autowired
     private Executor syncTaskExecutor;
 
     @Autowired
@@ -131,7 +140,7 @@ public class TongbuServer {
                 case "水利部":
                 case "自然资源部东海局":
                 case "上海海事局":
-                    List<String> sourceList = Arrays.asList("水利部太湖局,水利部报汛,上海海事局,自然资源部东海局".split(","));
+                    List<String> sourceList = Arrays.asList("水利部太湖局,水利部报汛,水利部,上海海事局,自然资源部东海局".split(","));
                     listItemData = rtsqstStbprpBData.GetSyncSTCD(listStcd, typeList, "1", sourceList);
                     rows = SyncRealDataSWPT(listItemData);// 水务平台接数据
                     break;
@@ -143,7 +152,7 @@ public class TongbuServer {
                     System.out.println("【水闸】listItemData的长度是：" + listItemData.size());
                     rows = SyncRealDataGate(listItemData);
                     new javalog().writelog("SyncRealDataGate的返回值是：" + rows, filePathName, "SWZZServiceGate");
-                    updateSt_gate_rNewAll();// 更新最新表
+                    // updateSt_gate_rNewAll();// 更新最新表
                     break;
                 case "市排水中心":
                     new javalog().writelog("进入主服务SyncRealDataGateBeng接口：" + mtype, filePathName, "SWZZServiceGate");
@@ -152,7 +161,7 @@ public class TongbuServer {
                             "SWZZServiceGate");
                     rows = SyncRealDataGateBeng(listItemData);
                     new javalog().writelog("SyncRealDataGateBeng的返回值是：" + rows, filePathName, "SWZZServiceGate");
-                    updateSt_gate_rNewAll();// 更新最新表
+                    // updateSt_gate_rNewAll();// 更新最新表
                 default:
                     break;
             }
@@ -898,6 +907,7 @@ public class TongbuServer {
             if (tm == null || tm.isEmpty()) {
                 tm = tongbutm;
             }
+            List<String> stcdList = Arrays.asList(stcd.split(","));
             DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
             DateTimeFormatter outputFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
             LocalDateTime dateTime = LocalDateTime.parse(tm, formatter);
@@ -910,9 +920,9 @@ public class TongbuServer {
             if (model.getType().equals("1"))// 水位
             {
                 if (tab.equals("st_river_r")) {// 河道水位
-                    // 查询
-                    List<Map<String, Object>> st_was_r = shuiwupingServer.getShiShiShuiWei(2000, 1, stcd, stime, etime);
-                    List<ST_RIVER_RPojo> listR = SyncWaterDataToListRiverSWPT(st_was_r, model);
+                    // 查询：改读 SWZZ_MODE_SHARE.ST_WAS_R
+                    List<ShareST_WAS_RPojo> st_was_r = shareST_WAS_RData.selectShare(stcdList, stime, etime);
+                    List<ST_RIVER_RPojo> listR = SyncWaterDataToListRiverShare(st_was_r, model);
                     if (listR.size() > 0) {
                         // 插入操作
                         try {
@@ -930,44 +940,30 @@ public class TongbuServer {
                     }
                 }
                 if (tab.equals("st_tide_r")) {// 天文潮位
-                    // 查询
-                    List<Map<String, Object>> st_was_r = shuiwupingServer.getTianWenChaoWei(stcd, stime, etime);
-                    List<ST_TIDE_RPojo> listT = new ArrayList<>();
-                    if (st_was_r.size() > 0) {
-                        st_was_r.forEach(u -> {
-                            try {
-                                ST_TIDE_RPojo tide_rPojo = new ST_TIDE_RPojo();
-                                tide_rPojo.setSTCD(model.getStcd());
-                                tide_rPojo.setTM(u.get("DATETIME").toString());
-                                tide_rPojo.setTDZ(Double.parseDouble(String.valueOf(u.get("TWCW").toString())));
-                                listT.add(tide_rPojo);
-                            } catch (Exception e) {
-                                // TODO: handle exception
-                            }
-                        });
-                        if (listT.size() > 0) {
-                            // 插入操作
-                            try {
-                                rows += stTideRData.insertAll(listT);
-                            } catch (Exception e) {
-                                // TODO: handle exception
-                                new javalog().writelog("同步【天文潮位】报错：" + e, filePathName, "SyncRealDataSWPT");
-                                // 更新最新时间
-                                UpdateWaterData(tab, model.getType(), model.getStcd());
-                            }
-                            if (rows > 0) {
-                                // 更新最新时间
-                                UpdateWaterData(tab, model.getType(), model.getStcd());
-                            }
+                    // 查询：改读 SWZZ_MODE_SHARE.ST_WAS_R
+                    List<ShareST_WAS_RPojo> st_was_r = shareST_WAS_RData.selectShare(stcdList, stime, etime);
+                    List<ST_TIDE_RPojo> listT = SyncWaterDataToListTideShare(st_was_r, model);
+                    if (listT.size() > 0) {
+                        // 插入操作
+                        try {
+                            rows += stTideRData.insertAll(listT);
+                        } catch (Exception e) {
+                            // TODO: handle exception
+                            new javalog().writelog("同步【天文潮位】报错：" + e, filePathName, "SyncRealDataSWPT");
+                            // 更新最新时间
+                            UpdateWaterData(tab, model.getType(), model.getStcd());
+                        }
+                        if (rows > 0) {
+                            // 更新最新时间
+                            UpdateWaterData(tab, model.getType(), model.getStcd());
                         }
                     }
-
                 }
             } else if (model.getType().equals("5"))// 流量
             {
-                // 查询
-                List<Map<String, Object>> st_was_rLL = shuiwupingServer.getLiuLiang(2000, 1, stcd, stime, etime);
-                List<ST_FLOW_RPojo> listLL = SyncWaterDataToListFlowSWPT(st_was_rLL, model);
+                // 查询：改读 SWZZ_MODE_SHARE.ST_WAS_R
+                List<ShareST_WAS_RPojo> st_was_rLL = shareST_WAS_RData.selectShare(stcdList, stime, etime);
+                List<ST_FLOW_RPojo> listLL = SyncWaterDataToListFlowShare(st_was_rLL, model);
                 if (listLL.size() > 0) {
                     // 插入操作
                     try {
@@ -988,7 +984,7 @@ public class TongbuServer {
         return rows;
     }
 
-    private List<ST_RIVER_RPojo> SyncWaterDataToListRiverSWPT(List<Map<String, Object>> st_was_r,
+    private List<ST_RIVER_RPojo> SyncWaterDataToListRiverShare(List<ShareST_WAS_RPojo> st_was_r,
             V_ST_STBPRP_BTZDto model) {
         List<ST_RIVER_RPojo> list = new ArrayList<>();
         try {
@@ -996,9 +992,9 @@ public class TongbuServer {
                 String strLastTM = (model.getTm() != null && !model.getTm().trim().isEmpty()) ? model.getTm().trim()
                         : "";
                 boolean flag = true;
-                for (Map<String, Object> pojo : st_was_r) {
+                for (ShareST_WAS_RPojo pojo : st_was_r) {
                     flag = true;
-                    String strTM = pojo.get("DATETIME").toString();
+                    String strTM = pojo.getTm();
                     if (!"".equals(strLastTM)) {
                         if (strLastTM.equals(strTM)) {
                             flag = false;
@@ -1009,7 +1005,7 @@ public class TongbuServer {
                         wasInfo.setSTCD(model.getStcd());
                         wasInfo.setTM(strTM);
 
-                        String upzStr = pojo.get("OUTWATER") != null ? pojo.get("OUTWATER").toString() : "";
+                        String upzStr = pojo.getUpz() != null ? pojo.getUpz() : "";
                         Double upzValue = 0.0;
                         if (upzStr != null && !upzStr.trim().isEmpty()) {
                             try {
@@ -1022,7 +1018,7 @@ public class TongbuServer {
                                 upzValue = 0.0;
                             }
                         } else {
-                            upzStr = pojo.get("INWATER") != null ? pojo.get("INWATER").toString() : "";
+                            upzStr = pojo.getDwz() != null ? pojo.getDwz() : "";
                             try {
                                 double temp = Double.parseDouble(upzStr);
                                 if (model.getHIVZ() != null) {// 基面不一样
@@ -1047,7 +1043,30 @@ public class TongbuServer {
         return list;
     }
 
-    private List<ST_FLOW_RPojo> SyncWaterDataToListFlowSWPT(List<Map<String, Object>> st_was_r,
+    private List<ST_TIDE_RPojo> SyncWaterDataToListTideShare(List<ShareST_WAS_RPojo> st_was_r,
+            V_ST_STBPRP_BTZDto model) {
+        List<ST_TIDE_RPojo> listT = new ArrayList<>();
+        try {
+            if (st_was_r != null && st_was_r.size() > 0) {
+                for (ShareST_WAS_RPojo pojo : st_was_r) {
+                    try {
+                        ST_TIDE_RPojo tide_rPojo = new ST_TIDE_RPojo();
+                        tide_rPojo.setSTCD(model.getStcd());
+                        tide_rPojo.setTM(pojo.getTm());
+                        tide_rPojo.setTDZ(Double.parseDouble(pojo.getUpz()));
+                        listT.add(tide_rPojo);
+                    } catch (Exception e) {
+                        // TODO: handle exception
+                    }
+                }
+            }
+        } catch (Exception ex) {
+            System.out.println("发生错误：" + ex.getMessage());
+        }
+        return listT;
+    }
+
+    private List<ST_FLOW_RPojo> SyncWaterDataToListFlowShare(List<ShareST_WAS_RPojo> st_was_r,
             V_ST_STBPRP_BTZDto model) {
         List<ST_FLOW_RPojo> list = new ArrayList<>();
         try {
@@ -1056,9 +1075,9 @@ public class TongbuServer {
                 String strLastTM = (model.getTm() != null && !model.getTm().trim().isEmpty()) ? model.getTm().trim()
                         : "";
                 boolean flag = true;
-                for (Map<String, Object> pojo : st_was_r) {
+                for (ShareST_WAS_RPojo pojo : st_was_r) {
                     flag = true;
-                    String strTM = pojo.get("DATETIME").toString();
+                    String strTM = pojo.getTm();
                     if (!"".equals(strLastTM)) {
                         if (strLastTM.equals(strTM)) {
                             flag = false;
@@ -1069,8 +1088,8 @@ public class TongbuServer {
                         wasInfo.setSTCD(model.getStcd());
                         wasInfo.setTM(strTM);
 
-                        String qStr = pojo.get("LIULIANG") != null ? pojo.get("LIULIANG").toString() : "";
-                        String upzStr = pojo.get("OUTWATER") != null ? pojo.get("OUTWATER").toString() : "";
+                        String qStr = pojo.getTgtq() != null ? pojo.getTgtq() : "";
+                        String upzStr = pojo.getUpz() != null ? pojo.getUpz() : "";
 
                         Double qValue = 0.0, upzValue = 0.00;
                         if (qStr != null && !qStr.trim().isEmpty()) {
@@ -1109,7 +1128,7 @@ public class TongbuServer {
             // 市级**************************************
             List<EmergencyResponseInfoPojo> list = new ArrayList<>();
             new javalog().writelog("【市级响应】开始并行同步**********", filePathName, "SWZZServiceResponse");
-            List<Map<String, Object>> listMap = shuiwupingServer.getSJYJXY_CURRENT();
+            List<Map<String, Object>> listMap = zongzhanYjxyData.selectSJYJXYCurrent();
             new javalog().writelog("【市级响应】listMap长度：" + listMap.size(), filePathName, "SWZZServiceResponse");
             if (listMap.size() > 0) {
                 for (Map<String, Object> pojo : listMap) {
@@ -1149,7 +1168,7 @@ public class TongbuServer {
             // 区级**************************************
             List<EmergencyResponseInfoPojo> list = new ArrayList<>();
             new javalog().writelog("【区级响应】开始并行同步**********", filePathName, "SWZZServiceResponse");
-            List<Map<String, Object>> listMapQU = shuiwupingServer.getQJYJXY_CURRENT();
+            List<Map<String, Object>> listMapQU = zongzhanYjxyData.selectQJYJXYCurrent();
             new javalog().writelog("【区级响应】listMap长度：" + listMapQU.size(), filePathName, "SWZZServiceResponse");
             if (listMapQU.size() > 0) {
                 for (Map<String, Object> pojo : listMapQU) {
@@ -1342,6 +1361,7 @@ public class TongbuServer {
 
                         if (rows > 0) {
                             UpdateWaterData(tab, model.getType(), stcd, null);
+                            rtsqstGateRnewData.upsertByStcdTm(stcd, stime);
                             new javalog().writelog("【水闸】" + stnm + "(" + stcd + ")更新成功：", filePathName,
                                     "SWZZServiceGate");
                         }
@@ -1622,6 +1642,7 @@ public class TongbuServer {
                         // 4. 更新最新表
                         if (rows > 0) {
                             UpdateWaterData(tab, model.getType(), model.getStcd(), null);
+                            rtsqstGateRnewData.upsertByStcdTm(stcd, stime);
                             new javalog().writelog("【市政泵站】" + stnm + "(" + stcd + ")更新成功：", filePathName,
                                     "SWZZServiceBeng");
                         }
@@ -1810,7 +1831,8 @@ public class TongbuServer {
     /**
      * 历史实时水文要素补录（水位/流量/风速风向/流速）
      * 从南瑞遥测库 wds.rtsq 拉取指定时间范围的数据，对
-     * ST_RIVER_R / ST_TIDE_R / ST_FLOW_R / ST_WDWV_R / ST_VEL_R 做 MERGE upsert（存在覆盖，不存在插入）。
+     * ST_RIVER_R / ST_TIDE_R / ST_FLOW_R / ST_WDWV_R / ST_VEL_R 做 MERGE
+     * upsert（存在覆盖，不存在插入）。
      *
      * @param stime    开始时间 yyyy-MM-dd HH:mm:ss
      * @param etime    结束时间 yyyy-MM-dd HH:mm:ss
@@ -1842,9 +1864,9 @@ public class TongbuServer {
         }
 
         // 2. 按查询类型汇总所有设备码，一次性批量预取，避免逐站查库
-        Set<String> waterDev = new LinkedHashSet<>();   // 水位 type=1
+        Set<String> waterDev = new LinkedHashSet<>(); // 水位 type=1
         Set<String> flowVelDev = new LinkedHashSet<>(); // 流量/流速 type=5/9
-        Set<String> windDev = new LinkedHashSet<>();    // 风速风向 type=8
+        Set<String> windDev = new LinkedHashSet<>(); // 风速风向 type=8
         for (V_ST_STBPRP_BTZDto station : stations) {
             String type = station.getType();
             String admauth = station.getAdmauth();

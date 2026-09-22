@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.swzzflood.ST_RAINFALL_TREEData">
+    <select id="selectList" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_RAINFALL_TREEPojo">
+        select * from ST_RAINFALL_TREE
+        <where>
+            <if test="key != null and key != ''">
+                and (ID like '%' || #{key} || '%' or PID like '%' || #{key} || '%' or TITLE like '%' || #{key} || '%' or PATHNAME like '%' || #{key} || '%')
+            </if>
+        </where>
+    </select>
+    <select id="selectOne" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_RAINFALL_TREEPojo">
+        select * from ST_RAINFALL_TREE
+        where ID = #{ID}
+    </select>
+    <insert id="insertOne">
+        insert into ST_RAINFALL_TREE
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="ID != null and ID != ''">
+                ID,
+            </if>
+            <if test="PID != null and PID != ''">
+                PID,
+            </if>
+            <if test="TITLE != null and TITLE != ''">
+                TITLE,
+            </if>
+            <if test="TM != null">
+                TM,
+            </if>
+            <if test="ORDERBYID != null">
+                ORDERBYID,
+            </if>
+            <if test="PATHNAME != null and PATHNAME != ''">
+                PATHNAME,
+            </if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="ID != null and ID != ''">
+                #{ID},
+            </if>
+            <if test="PID != null and PID != ''">
+                #{PID},
+            </if>
+            <if test="TITLE != null and TITLE != ''">
+                #{TITLE},
+            </if>
+            <if test="TM != null">
+                #{TM},
+            </if>
+            <if test="ORDERBYID != null">
+                #{ORDERBYID},
+            </if>
+            <if test="PATHNAME != null and PATHNAME != ''">
+                #{PATHNAME},
+            </if>
+        </trim>
+    </insert>
+    <update id="upDateOne">
+        update ST_RAINFALL_TREE
+        <set>
+            <if test="PID != null and PID != ''">
+                PID = #{PID},
+            </if>
+            <if test="TITLE != null and TITLE != ''">
+                TITLE = #{TITLE},
+            </if>
+            <if test="TM != null">
+                TM = #{TM},
+            </if>
+            <if test="ORDERBYID != null">
+                ORDERBYID = #{ORDERBYID},
+            </if>
+            <if test="PATHNAME != null and PATHNAME != ''">
+                PATHNAME = #{PATHNAME},
+            </if>
+        </set>
+        where ID = #{ID}
+    </update>
+    <delete id="deleteOne">
+        delete from ST_RAINFALL_TREE where ID = #{ID}
+    </delete>
+    <insert id="insertALL" parameterType="swzzmodeserver.workserver.pojo.swzzflood.ST_RAINFALL_TREEPojo">
+        insert into ST_RAINFALL_TREE(
+            ID,
+            PID,
+            TITLE,
+            TM,
+            ORDERBYID,
+            PATHNAME
+            ) values
+        <foreach collection="bpPojo" item="obj" separator=",">
+            (
+            #{obj.ID},
+            #{obj.PID},
+            #{obj.TITLE},
+            #{obj.TM},
+            #{obj.ORDERBYID},
+            #{obj.PATHNAME}
+            )
+        </foreach>
+    </insert>
+    <update id="updateALL" parameterType="list">
+        <foreach collection="bpPojo" open="begin" close=";end;" item="obj" separator=";">
+            update ST_RAINFALL_TREE
+            <set>
+                <if test="obj.PID != null and obj.PID != ''">
+                    PID = #{obj.PID},
+                </if>
+                <if test="obj.TITLE != null and obj.TITLE != ''">
+                    TITLE = #{obj.TITLE},
+                </if>
+                <if test="obj.TM != null">
+                    TM = #{obj.TM},
+                </if>
+                <if test="obj.ORDERBYID != null">
+                    ORDERBYID = #{obj.ORDERBYID},
+                </if>
+                <if test="obj.PATHNAME != null and obj.PATHNAME != ''">
+                    PATHNAME = #{obj.PATHNAME},
+                </if>
+            </set>
+            where ID = #{obj.ID}
+        </foreach>
+    </update>
+    <delete id="deleteALL" parameterType="list">
+        delete from ST_RAINFALL_TREE where
+        <foreach collection="bpPojo" item="item" separator="or">
+            (ID = #{item.kID1})
+        </foreach>
+    </delete>
+</mapper>

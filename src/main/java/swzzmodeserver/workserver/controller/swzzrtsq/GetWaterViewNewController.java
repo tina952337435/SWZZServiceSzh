@@ -207,6 +207,37 @@ public class GetWaterViewNewController {
         return quDtoList;
     }
 
+    // 站点特征值：地理区位、站名、所在河道、测站性质、级别、建站时间、警戒水位、保证水位、历史最高水位及发生日期
+    @RequestMapping("/selectFeatureList")
+    public ResultUtils selectFeatureList(@RequestBody ColumnName param) {
+        StopWatch watch = new StopWatch();
+        watch.start();
+        String PID = "";
+        if (null != param.getPid()) {
+            PID = param.getPid();
+        }
+        // 查询配置的站码
+        List<ST_STBPRP_B_QUPojo> quList = quData.selectList("", "", null, PID, "");
+        List<String> stcdList = new ArrayList<>();
+        if (null != quList && quList.size() > 0) {
+            for (ST_STBPRP_B_QUPojo quPojo : quList) {
+                if (null != quPojo.getSTCD()) {
+                    stcdList.add(quPojo.getSTCD());
+                }
+            }
+        }
+        List<WaterFeaturePojo> list = new ArrayList<>();
+        if (stcdList.size() > 0) {
+            list = stbprpBData.selectFeatureList(stcdList);
+        }
+        watch.stop();
+        if (list.size() > 0) {
+            return new ResultUtils<>(list, "操作成功", true, list.size(), watch.getTime());
+        } else {
+            return new ResultUtils<>(list, "操作成功", false, list.size(), watch.getTime());
+        }
+    }
+
     @RequestMapping("/selectListByHis")
     public ResultUtils selectListByHisIsTime(@RequestBody ColumnName param) {
         StopWatch watch = new StopWatch();

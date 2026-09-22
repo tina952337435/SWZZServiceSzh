@@ -75,6 +75,10 @@ public class TongjiServer {
     private static final double TIDE_VALUE_MIN = -15.0;
     private static final double TIDE_VALUE_MAX = 15.0;
 
+    // 流量合理范围（m³/s），过滤 -1000/-10000 缺测标记
+    private static final double FLOW_VALUE_MIN = -500.0;
+    private static final double FLOW_VALUE_MAX = 1000000.0;
+
     // 按 period 粒度并发防护：同一周期不重复执行
     private final ConcurrentHashMap<String, AtomicBoolean> syncRunningMap = new ConcurrentHashMap<>();
 
@@ -125,12 +129,14 @@ public class TongjiServer {
         // 1. 加载站码映射（设备码 ZSTCD -> 站码 STCD）
         Map<String, String> pptnMap = doPptn ? loadStationMap(stcdList, "2", "上海水文总站", null) : new HashMap<>();   // 雨量站
         Map<String, String> tideMap = doTide ? loadStationMap(stcdList, "1", "上海水文总站", null) : new HashMap<>();   // 水位站（潮位）
+        Map<String, String> flowMap = doTide ? loadStationMap(stcdList, "5", "上海水文总站", null) : new HashMap<>();   // 流量站
 
         Set<String> senidSet = new LinkedHashSet<>();
         senidSet.addAll(pptnMap.keySet());
         senidSet.addAll(tideMap.keySet());
+        senidSet.addAll(flowMap.keySet());
         if (senidSet.isEmpty()) {
-            new javalog().writelog("统计同步：未找到雨量/潮位站配置，结束", filePathName, "SWZZServiceTJ");
+            new javalog().writelog("统计同步：未找到雨量/水位/流量站配置，结束", filePathName, "SWZZServiceTJ");
             return buildResult(period, 0, 0, 0, 0, 0, "无站点配置");
         }
 
@@ -139,12 +145,12 @@ public class TongjiServer {
         int fetchedCount = rows.size();
         new javalog().writelog("统计同步拉取源数据：" + fetchedCount + " 条", filePathName, "SWZZServiceTJ");
 
-        // 3. 按站类型分流转换
+        // 3. 按站类型分流转换（水位与流量按 STCD+IDTM 合并到同一条记录）
         List<ST_PSTAT_RPojo> pptnList = new ArrayList<>();
-        List<ST_RVEVS_RPojo> tideExtList = new ArrayList<>();
-        List<ST_RVAV_RPojo> tideAvgList = new ArrayList<>();
+        Map<String, ST_RVEVS_RPojo> evsMap = new LinkedHashMap<>();   // 极值表：水位(HTZ/LTZ) + 流量(MXQ/MNQ) 合并
+        Map<String, ST_RVAV_RPojo> avMap = new LinkedHashMap<>();     // 均值表：水位(AVZ) + 流量(AVQ) 合并
         int unmatchedCount = 0;
-        int filteredTideCount = 0;
+        int filteredCount = 0;
         for (WdsStatPojo row : rows) {
             String senid = row.getSenid() == null ? "" : row.getSenid().trim();
             if (doPptn && pptnMap.containsKey(senid)) {
@@ -157,28 +163,16 @@ public class TongjiServer {
                     pptnList.add(p);
                 }
             } else if (doTide && tideMap.containsKey(senid)) {
+                // 水位/潮位：MAXV/MINV -> HTZ/LTZ，AVGV -> AVZ
                 String stcd = tideMap.get(senid);
-                Double maxv = row.getMaxv();
-                Double minv = row.getMinv();
-                Double avgv = row.getAvgv();
-                // 过滤缺测/异常值（如 9999/99999），避免写入 DECIMAL(7,3) 列时触发“数据转换丢失”
-                if (maxv != null && (maxv < TIDE_VALUE_MIN || maxv > TIDE_VALUE_MAX)) {
-                    filteredTideCount++;
-                    maxv = null;
-                }
-                if (minv != null && (minv < TIDE_VALUE_MIN || minv > TIDE_VALUE_MAX)) {
-                    filteredTideCount++;
-                    minv = null;
-                }
-                if (avgv != null && (avgv < TIDE_VALUE_MIN || avgv > TIDE_VALUE_MAX)) {
-                    filteredTideCount++;
-                    avgv = null;
-                }
+                String key = stcd + "|" + row.getTime() + "|" + sttdrcd;
+                Double maxv = filterRange(row.getMaxv(), TIDE_VALUE_MIN, TIDE_VALUE_MAX);
+                Double minv = filterRange(row.getMinv(), TIDE_VALUE_MIN, TIDE_VALUE_MAX);
+                Double avgv = filterRange(row.getAvgv(), TIDE_VALUE_MIN, TIDE_VALUE_MAX);
+                filteredCount += filteredNum(row.getMaxv(), maxv) + filteredNum(row.getMinv(), minv)
+                        + filteredNum(row.getAvgv(), avgv);
                 if (maxv != null || minv != null) {
-                    ST_RVEVS_RPojo e = new ST_RVEVS_RPojo();
-                    e.setSTCD(stcd);
-                    e.setIDTM(row.getTime());
-                    e.setSTTDRCD(sttdrcd);
+                    ST_RVEVS_RPojo e = evsMap.computeIfAbsent(key, k -> newEvs(stcd, row.getTime(), sttdrcd));
                     if (maxv != null) {
                         e.setHTZ(maxv);
                         e.setHTZTM(row.getMaxt());
@@ -187,29 +181,50 @@ public class TongjiServer {
                         e.setLTZ(minv);
                         e.setLTZTM(row.getMint());
                     }
-                    tideExtList.add(e);
                 }
                 if (avgv != null) {
-                    ST_RVAV_RPojo a = new ST_RVAV_RPojo();
-                    a.setSTCD(stcd);
-                    a.setIDTM(row.getTime());
-                    a.setSTTDRCD(sttdrcd);
+                    ST_RVAV_RPojo a = avMap.computeIfAbsent(key, k -> newAv(stcd, row.getTime(), sttdrcd));
                     a.setAVZ(avgv);
-                    tideAvgList.add(a);
+                }
+            } else if (doTide && flowMap.containsKey(senid)) {
+                // 流量：MAXV/MINV -> MXQ/MNQ，AVGV -> AVQ
+                String stcd = flowMap.get(senid);
+                String key = stcd + "|" + row.getTime() + "|" + sttdrcd;
+                Double maxv = filterRange(row.getMaxv(), FLOW_VALUE_MIN, FLOW_VALUE_MAX);
+                Double minv = filterRange(row.getMinv(), FLOW_VALUE_MIN, FLOW_VALUE_MAX);
+                Double avgv = filterRange(row.getAvgv(), FLOW_VALUE_MIN, FLOW_VALUE_MAX);
+                filteredCount += filteredNum(row.getMaxv(), maxv) + filteredNum(row.getMinv(), minv)
+                        + filteredNum(row.getAvgv(), avgv);
+                if (maxv != null || minv != null) {
+                    ST_RVEVS_RPojo e = evsMap.computeIfAbsent(key, k -> newEvs(stcd, row.getTime(), sttdrcd));
+                    if (maxv != null) {
+                        e.setMXQ(maxv);
+                        e.setMXQTM(row.getMaxt());
+                    }
+                    if (minv != null) {
+                        e.setMNQ(minv);
+                        e.setMNQTM(row.getMint());
+                    }
+                }
+                if (avgv != null) {
+                    ST_RVAV_RPojo a = avMap.computeIfAbsent(key, k -> newAv(stcd, row.getTime(), sttdrcd));
+                    a.setAVQ(avgv);
                 }
             } else {
                 unmatchedCount++;
             }
         }
-        new javalog().writelog("统计同步分流：雨量 " + pptnList.size() + "，潮位极值 " + tideExtList.size()
-                + "，潮位均值 " + tideAvgList.size() + "，未匹配 " + unmatchedCount
-                + "，过滤异常潮位 " + filteredTideCount,
+        List<ST_RVEVS_RPojo> evsList = new ArrayList<>(evsMap.values());
+        List<ST_RVAV_RPojo> avList = new ArrayList<>(avMap.values());
+        new javalog().writelog("统计同步分流：雨量 " + pptnList.size() + "，水情极值 " + evsList.size()
+                + "，水情均值 " + avList.size() + "，未匹配 " + unmatchedCount
+                + "，过滤异常值 " + filteredCount,
                 filePathName, "SWZZServiceTJ");
 
         // 4. 分批幂等 upsert
         int pptnAffected = batchUpsertPptn(pptnList);
-        int extAffected = batchUpsertTideExt(tideExtList);
-        int avgAffected = batchUpsertTideAvg(tideAvgList);
+        int extAffected = batchUpsertTideExt(evsList);
+        int avgAffected = batchUpsertTideAvg(avList);
         int affectedCount = pptnAffected + extAffected + avgAffected;
 
         // 5. 日周期同步潮位后，计算高低潮标记（高高潮/低高潮/高低潮/低低潮）
@@ -396,6 +411,42 @@ public class TongjiServer {
         } catch (Exception e) {
             return 0;
         }
+    }
+
+    /**
+     * 值范围过滤：超出 [min, max] 或为 null 时返回 null（缺测/异常值不入库）。
+     */
+    private Double filterRange(Double v, double min, double max) {
+        if (v == null) {
+            return null;
+        }
+        if (v < min || v > max) {
+            return null;
+        }
+        return v;
+    }
+
+    /**
+     * 判断某值是否被过滤（原值非空、过滤后为空）。
+     */
+    private int filteredNum(Double raw, Double filtered) {
+        return (raw != null && filtered == null) ? 1 : 0;
+    }
+
+    private ST_RVEVS_RPojo newEvs(String stcd, String idtm, String sttdrcd) {
+        ST_RVEVS_RPojo e = new ST_RVEVS_RPojo();
+        e.setSTCD(stcd);
+        e.setIDTM(idtm);
+        e.setSTTDRCD(sttdrcd);
+        return e;
+    }
+
+    private ST_RVAV_RPojo newAv(String stcd, String idtm, String sttdrcd) {
+        ST_RVAV_RPojo a = new ST_RVAV_RPojo();
+        a.setSTCD(stcd);
+        a.setIDTM(idtm);
+        a.setSTTDRCD(sttdrcd);
+        return a;
     }
 
     private Map<String, Object> buildResult(String period, int fetchedCount, int affectedCount,

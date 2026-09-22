@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.swzzflood.SN_TARGETDATASUBData">
+    <select id="selectList" resultType="swzzmodeserver.workserver.pojo.swzzflood.SN_TARGETDATASUBPojo">
+        select * from SN_TARGETDATASUB
+        <where>
+            <if test="key != null and key != ''">
+                and (SNID like '%' || #{key} || '%' or STCD like '%' || #{key} || '%' or SID like '%' || #{key} || '%' or TCD like '%' || #{key} || '%' or TNAME like '%' || #{key} || '%')
+            </if>
+        </where>
+    </select>
+    <select id="selectOne" resultType="swzzmodeserver.workserver.pojo.swzzflood.SN_TARGETDATASUBPojo">
+        select * from SN_TARGETDATASUB
+        where SNID = #{SNID}
+    </select>
+    <insert id="insertOne">
+        insert into SN_TARGETDATASUB
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="SNID != null and SNID != ''">
+                SNID,
+            </if>
+            <if test="STCD != null and STCD != ''">
+                STCD,
+            </if>
+            <if test="SID != null and SID != ''">
+                SID,
+            </if>
+            <if test="TCD != null and TCD != ''">
+                TCD,
+            </if>
+            <if test="TNAME != null and TNAME != ''">
+                TNAME,
+            </if>
+            <if test="SCORE != null">
+                SCORE,
+            </if>
+            <if test="TM != null">
+                TM,
+            </if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="SNID != null and SNID != ''">
+                #{SNID},
+            </if>
+            <if test="STCD != null and STCD != ''">
+                #{STCD},
+            </if>
+            <if test="SID != null and SID != ''">
+                #{SID},
+            </if>
+            <if test="TCD != null and TCD != ''">
+                #{TCD},
+            </if>
+            <if test="TNAME != null and TNAME != ''">
+                #{TNAME},
+            </if>
+            <if test="SCORE != null">
+                #{SCORE},
+            </if>
+            <if test="TM != null">
+                #{TM},
+            </if>
+        </trim>
+    </insert>
+    <update id="upDateOne">
+        update SN_TARGETDATASUB
+        <set>
+            <if test="STCD != null and STCD != ''">
+                STCD = #{STCD},
+            </if>
+            <if test="SID != null and SID != ''">
+                SID = #{SID},
+            </if>
+            <if test="TCD != null and TCD != ''">
+                TCD = #{TCD},
+            </if>
+            <if test="TNAME != null and TNAME != ''">
+                TNAME = #{TNAME},
+            </if>
+            <if test="SCORE != null">
+                SCORE = #{SCORE},
+            </if>
+            <if test="TM != null">
+                TM = #{TM},
+            </if>
+        </set>
+        where SNID = #{SNID}
+    </update>
+    <delete id="deleteOne">
+        delete from SN_TARGETDATASUB where SNID = #{SNID}
+    </delete>
+    <insert id="insertALL" parameterType="swzzmodeserver.workserver.pojo.swzzflood.SN_TARGETDATASUBPojo">
+        insert into SN_TARGETDATASUB(
+            SNID,
+            STCD,
+            SID,
+            TCD,
+            TNAME,
+            SCORE,
+            TM
+            ) values
+        <foreach collection="bpPojo" item="obj" separator=",">
+            (
+            #{obj.SNID},
+            #{obj.STCD},
+            #{obj.SID},
+            #{obj.TCD},
+            #{obj.TNAME},
+            #{obj.SCORE},
+            #{obj.TM}
+            )
+        </foreach>
+    </insert>
+    <update id="updateALL" parameterType="list">
+        <foreach collection="bpPojo" open="begin" close=";end;" item="obj" separator=";">
+            update SN_TARGETDATASUB
+            <set>
+                <if test="obj.STCD != null and obj.STCD != ''">
+                    STCD = #{obj.STCD},
+                </if>
+                <if test="obj.SID != null and obj.SID != ''">
+                    SID = #{obj.SID},
+                </if>
+                <if test="obj.TCD != null and obj.TCD != ''">
+                    TCD = #{obj.TCD},
+                </if>
+                <if test="obj.TNAME != null and obj.TNAME != ''">
+                    TNAME = #{obj.TNAME},
+                </if>
+                <if test="obj.SCORE != null">
+                    SCORE = #{obj.SCORE},
+                </if>
+                <if test="obj.TM != null">
+                    TM = #{obj.TM},
+                </if>
+            </set>
+            where SNID = #{obj.SNID}
+        </foreach>
+    </update>
+    <delete id="deleteALL" parameterType="list">
+        delete from SN_TARGETDATASUB where
+        <foreach collection="bpPojo" item="item" separator="or">
+            (SNID = #{item.kID1})
+        </foreach>
+    </delete>
+</mapper>

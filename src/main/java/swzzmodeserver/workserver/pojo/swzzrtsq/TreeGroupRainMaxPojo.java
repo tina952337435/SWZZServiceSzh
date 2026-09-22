@@ -43,6 +43,10 @@ public class TreeGroupRainMaxPojo {
     private String max24hStnm;
     /** 片区最大24小时雨量 */
     private Double max24hDrp;
+    /** 片区最大1小时（小时数据滑动，整点小时）雨量站点 */
+    private String hourMax1hStnm;
+    /** 片区最大1小时（小时数据滑动，整点小时）雨量 */
+    private Double hourMax1hDrp;
 
     /** 片区面平均最大60分钟雨量 */
     private Double areaMax60min;
@@ -50,6 +54,12 @@ public class TreeGroupRainMaxPojo {
     private String areaMax60minStime;
     /** 片区面平均最大60分钟结束时间 */
     private String areaMax60minEtime;
+    /** 片区面平均最大1小时（小时数据滑动，整点小时）雨量 */
+    private Double areaMax1h;
+    /** 片区面平均最大1小时开始时间 */
+    private String areaMax1hStime;
+    /** 片区面平均最大1小时结束时间 */
+    private String areaMax1hEtime;
     /** 片区面平均最大3小时雨量 */
     private Double areaMax3h;
     /** 片区面平均最大3小时开始时间 */

@@ -22,6 +22,7 @@ public class MaxRainResultPojo {
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public static class Summary {
         private WindowRainInfo max60min;
+        private WindowRainInfo max1h;
         private WindowRainInfo max3h;
         private WindowRainInfo max6h;
         private WindowRainInfo max12h;
@@ -56,6 +57,7 @@ public class MaxRainResultPojo {
         /** 整个查询时段内的累计总雨量 */
         private Double totalDrp;
         private WindowRainInfo max60min;
+        private WindowRainInfo max1h;
         private WindowRainInfo max3h;
         private WindowRainInfo max6h;
         private WindowRainInfo max12h;

@@ -30,4 +30,6 @@ public interface RTSQST_STBPRP_BData {
 
     List<ST_STBPRP_FCCHPojo> selectGQList(@Param(value = "STCDList") List<String> STCDList);
 
+    List<WaterFeaturePojo> selectFeatureList(@Param(value = "STCDList") List<String> STCDList);
+
 }

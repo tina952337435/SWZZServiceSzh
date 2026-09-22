@@ -29,6 +29,15 @@ public interface ST_RVAV_RData {
             @Param(value = "etime") String etime);
 
     /**
+     * 单站多年流量对比查询：IDTM（截止时间）在 SQL 里减一天，直接返回数据日期
+     */
+    List<ST_RVAV_RPojo> selectCompareList(
+            @Param(value = "stcdList") List<String> stcdList,
+            @Param(value = "sttdrcd") String sttdrcd,
+            @Param(value = "stime") String stime,
+            @Param(value = "etime") String etime);
+
+    /**
      * 批量 MERGE（原子 upsert）
      */
     Integer upsertAll(@Param(value = "quPojo") List<ST_RVAV_RPojo> quPojo);

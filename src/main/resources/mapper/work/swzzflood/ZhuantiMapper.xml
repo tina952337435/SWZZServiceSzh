@@ -25,6 +25,33 @@
             <if test="ddwj != null and ddwj != ''">
                 and DDWJ = #{ddwj}
             </if>
+            <if test="key != null and key != ''">
+                and (
+                    TITLE like concat('%',concat(#{key},'%'))
+                    or OWEN like concat('%',concat(#{key},'%'))
+                    or STATUS like concat('%',concat(#{key},'%'))
+                    or FD_TM like concat('%',concat(#{key},'%'))
+                    or NOTE like concat('%',concat(#{key},'%'))
+                    or TITLE2 like concat('%',concat(#{key},'%'))
+                    or TYPE like concat('%',concat(#{key},'%'))
+
+                    or ADDRESS like concat('%',concat(#{key},'%'))
+                    or BUMEN like concat('%',concat(#{key},'%'))
+                    or SHIJIAN like concat('%',concat(#{key},'%'))
+                    or SHENHE like concat('%',concat(#{key},'%'))
+                    or PIZHUN like concat('%',concat(#{key},'%'))
+                    or ZONGSHU like concat('%',concat(#{key},'%'))
+                    or STCD like concat('%',concat(#{key},'%'))
+                    or GCDD like concat('%',concat(#{key},'%'))
+                    or FXKHJB like concat('%',concat(#{key},'%'))
+                    or NBCZDB like concat('%',concat(#{key},'%'))
+                    or DHTZD like concat('%',concat(#{key},'%'))
+                    or DDWJ like concat('%',concat(#{key},'%'))
+                    or FAYA like concat('%',concat(#{key},'%'))
+                    or MTLISTID like concat('%',concat(#{key},'%'))
+                    or TQ like concat('%',concat(#{key},'%'))
+                )
+            </if>
         </where>
      order by STATUS desc
     </select>

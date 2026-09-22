@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.swzzflood.ST_STATIONDISTANCE_BData">
+    <select id="selectList" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_STATIONDISTANCE_BPojo">
+        select * from ST_STATIONDISTANCE_B
+        <where>
+            <if test="key != null and key != ''">
+                and (GID like '%' || #{key} || '%' or STCD like '%' || #{key} || '%' or GSTCD like '%' || #{key} || '%')
+            </if>
+        </where>
+    </select>
+    <select id="selectOne" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_STATIONDISTANCE_BPojo">
+        select * from ST_STATIONDISTANCE_B
+        where GID = #{GID}
+    </select>
+    <insert id="insertOne">
+        insert into ST_STATIONDISTANCE_B
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="GID != null and GID != ''">
+                GID,
+            </if>
+            <if test="STCD != null and STCD != ''">
+                STCD,
+            </if>
+            <if test="GSTCD != null and GSTCD != ''">
+                GSTCD,
+            </if>
+            <if test="DISTANCE != null">
+                DISTANCE,
+            </if>
+            <if test="SORTNUM != null">
+                SORTNUM,
+            </if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="GID != null and GID != ''">
+                #{GID},
+            </if>
+            <if test="STCD != null and STCD != ''">
+                #{STCD},
+            </if>
+            <if test="GSTCD != null and GSTCD != ''">
+                #{GSTCD},
+            </if>
+            <if test="DISTANCE != null">
+                #{DISTANCE},
+            </if>
+            <if test="SORTNUM != null">
+                #{SORTNUM},
+            </if>
+        </trim>
+    </insert>
+    <update id="upDateOne">
+        update ST_STATIONDISTANCE_B
+        <set>
+            <if test="STCD != null and STCD != ''">
+                STCD = #{STCD},
+            </if>
+            <if test="GSTCD != null and GSTCD != ''">
+                GSTCD = #{GSTCD},
+            </if>
+            <if test="DISTANCE != null">
+                DISTANCE = #{DISTANCE},
+            </if>
+            <if test="SORTNUM != null">
+                SORTNUM = #{SORTNUM},
+            </if>
+        </set>
+        where GID = #{GID}
+    </update>
+    <delete id="deleteOne">
+        delete from ST_STATIONDISTANCE_B where GID = #{GID}
+    </delete>
+    <insert id="insertALL" parameterType="swzzmodeserver.workserver.pojo.swzzflood.ST_STATIONDISTANCE_BPojo">
+        insert into ST_STATIONDISTANCE_B(
+            GID,
+            STCD,
+            GSTCD,
+            DISTANCE,
+            SORTNUM
+            ) values
+        <foreach collection="bpPojo" item="obj" separator=",">
+            (
+            #{obj.GID},
+            #{obj.STCD},
+            #{obj.GSTCD},
+            #{obj.DISTANCE},
+            #{obj.SORTNUM}
+            )
+        </foreach>
+    </insert>
+    <update id="updateALL" parameterType="list">
+        <foreach collection="bpPojo" open="begin" close=";end;" item="obj" separator=";">
+            update ST_STATIONDISTANCE_B
+            <set>
+                <if test="obj.STCD != null and obj.STCD != ''">
+                    STCD = #{obj.STCD},
+                </if>
+                <if test="obj.GSTCD != null and obj.GSTCD != ''">
+                    GSTCD = #{obj.GSTCD},
+                </if>
+                <if test="obj.DISTANCE != null">
+                    DISTANCE = #{obj.DISTANCE},
+                </if>
+                <if test="obj.SORTNUM != null">
+                    SORTNUM = #{obj.SORTNUM},
+                </if>
+            </set>
+            where GID = #{obj.GID}
+        </foreach>
+    </update>
+    <delete id="deleteALL" parameterType="list">
+        delete from ST_STATIONDISTANCE_B where
+        <foreach collection="bpPojo" item="item" separator="or">
+            (GID = #{item.kID1})
+        </foreach>
+    </delete>
+</mapper>

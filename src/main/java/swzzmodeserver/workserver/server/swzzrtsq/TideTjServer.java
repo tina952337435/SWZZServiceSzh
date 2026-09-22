@@ -86,11 +86,11 @@ public class TideTjServer {
             }
         }
 
-        // 3. 警戒水位
-        Map<String, Double> wrzMap = new HashMap<>();
+        // 3. 河道水情特征值（警戒/保证水位、历史最高水位）
+        Map<String, ST_RVFCCH_BPojo> rvfcchMap = new HashMap<>();
         for (ST_RVFCCH_BPojo p : rvfcchData.selectList(null)) {
-            if (p.getSTCD() != null && p.getWRZ() != null) {
-                wrzMap.put(p.getSTCD(), p.getWRZ());
+            if (p.getSTCD() != null) {
+                rvfcchMap.put(p.getSTCD(), p);
             }
         }
 
@@ -125,10 +125,19 @@ public class TideTjServer {
             dto.setSTNM(quPojo.getSTNM());
             dto.setBSNM(bsnmMap.get(stcd));
 
-            Double wrz = wrzMap.get(stcd);
+            ST_RVFCCH_BPojo rvfcch = rvfcchMap.get(stcd);
+            Double wrz = rvfcch != null ? rvfcch.getWRZ() : null;
+            Double grz = rvfcch != null ? rvfcch.getGRZ() : null;
             boolean hasWrz = wrz != null;
             if (wrz != null) {
                 dto.setWRZ(round(wrz));
+            }
+            if (grz != null) {
+                dto.setGRZ(round(grz));
+            }
+            if (rvfcch != null && rvfcch.getOBHTZ() != null) {
+                dto.setOBHTZ(round(rvfcch.getOBHTZ()));
+                dto.setOBHTZTM(rvfcch.getOBHTZTM());
             }
 
             if (tideStcdSet.contains(stcd)) {
@@ -149,6 +158,11 @@ public class TideTjServer {
             // 超警戒幅度 = 最高 - 警戒
             if (wrz != null && dto.getMAXZ() != null) {
                 dto.setWRZFD(round(dto.getMAXZ() - wrz));
+            }
+
+            // 超保幅度 = 最高 - 保证
+            if (grz != null && dto.getMAXZ() != null) {
+                dto.setGRZFD(round(dto.getMAXZ() - grz));
             }
 
             result.add(dto);

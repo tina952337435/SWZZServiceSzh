@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.swzzflood.ST_RAINSTORMFREQUENCY_RDBZSWZFData">
+    <select id="selectList" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_RAINSTORMFREQUENCY_RDBZSWZFPojo">
+        select * from ST_RAINSTORMFREQUENCY_RDBZSWZF
+        <where>
+            <if test="param.KEY != null and param.KEY != ''">
+                and REPLACE(STCD, ' ', '') like '%' || REPLACE(#{param.KEY}, ' ', '') || '%'
+            </if>
+            <if test="param.BYSTCD != null and param.BYSTCD != ''">
+                and BYSTCD = #{param.BYSTCD}
+            </if>
+            <if test="param.BGTM != null and param.BGTM != ''">
+                and BGTM = #{param.BGTM}
+            </if>
+            <if test="param.ENDTM != null and param.ENDTM != ''">
+                and ENDTM = #{param.ENDTM}
+            </if>
+            <if test="param.STIME != null and param.STIME != ''">
+                <![CDATA[ and BGTM >= #{param.STIME} ]]>
+            </if>
+            <if test="param.ETIME != null and param.ETIME != ''">
+                <![CDATA[ and BGTM <= #{param.ETIME} ]]>
+            </if>
+            <if test="param.STCD != null and param.STCD != ''">
+                and STCD = #{param.STCD}
+            </if>
+            <if test="param.BGUPZ != null">
+                and BGUPZ = #{param.BGUPZ}
+            </if>
+            <if test="param.ENDUPZ != null">
+                and ENDUPZ = #{param.ENDUPZ}
+            </if>
+            <if test="param.MAXUPZ != null">
+                and MAXUPZ = #{param.MAXUPZ}
+            </if>
+            <if test="param.MAXUPZTM != null and param.MAXUPZTM != ''">
+                and MAXUPZTM = #{param.MAXUPZTM}
+            </if>
+            <if test="param.UPZZF != null">
+                and UPZZF = #{param.UPZZF}
+            </if>
+            <if test="param.UPZAVG != null">
+                and UPZAVG = #{param.UPZAVG}
+            </if>
+        </where>
+        order by UPZAVG desc
+    </select>
+    <select id="selectOne" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_RAINSTORMFREQUENCY_RDBZSWZFPojo">
+        select * from ST_RAINSTORMFREQUENCY_RDBZSWZF
+        where BYSTCD = #{BYSTCD} and BGTM = #{BGTM} and ENDTM = #{ENDTM} and STCD = #{STCD}
+    </select>
+    <insert id="insertOne">
+        insert into ST_RAINSTORMFREQUENCY_RDBZSWZF
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="BYSTCD != null and BYSTCD != ''">
+                BYSTCD,
+            </if>
+            <if test="BGTM != null">
+                BGTM,
+            </if>
+            <if test="ENDTM != null">
+                ENDTM,
+            </if>
+            <if test="STCD != null and STCD != ''">
+                STCD,
+            </if>
+            <if test="BGUPZ != null">
+                BGUPZ,
+            </if>
+            <if test="ENDUPZ != null">
+                ENDUPZ,
+            </if>
+            <if test="MAXUPZ != null">
+                MAXUPZ,
+            </if>
+            <if test="MAXUPZTM != null">
+                MAXUPZTM,
+            </if>
+            <if test="UPZZF != null">
+                UPZZF,
+            </if>
+            <if test="UPZAVG != null">
+                UPZAVG,
+            </if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="BYSTCD != null and BYSTCD != ''">
+                #{BYSTCD},
+            </if>
+            <if test="BGTM != null">
+                #{BGTM},
+            </if>
+            <if test="ENDTM != null">
+                #{ENDTM},
+            </if>
+            <if test="STCD != null and STCD != ''">
+                #{STCD},
+            </if>
+            <if test="BGUPZ != null">
+                #{BGUPZ},
+            </if>
+            <if test="ENDUPZ != null">
+                #{ENDUPZ},
+            </if>
+            <if test="MAXUPZ != null">
+                #{MAXUPZ},
+            </if>
+            <if test="MAXUPZTM != null">
+                #{MAXUPZTM},
+            </if>
+            <if test="UPZZF != null">
+                #{UPZZF},
+            </if>
+            <if test="UPZAVG != null">
+                #{UPZAVG},
+            </if>
+        </trim>
+    </insert>
+    <update id="upDateOne">
+        update ST_RAINSTORMFREQUENCY_RDBZSWZF
+        <set>
+            <if test="BGUPZ != null">
+                BGUPZ = #{BGUPZ},
+            </if>
+            <if test="ENDUPZ != null">
+                ENDUPZ = #{ENDUPZ},
+            </if>
+            <if test="MAXUPZ != null">
+                MAXUPZ = #{MAXUPZ},
+            </if>
+            <if test="MAXUPZTM != null">
+                MAXUPZTM = #{MAXUPZTM},
+            </if>
+            <if test="UPZZF != null">
+                UPZZF = #{UPZZF},
+            </if>
+            <if test="UPZAVG != null">
+                UPZAVG = #{UPZAVG},
+            </if>
+        </set>
+        where BYSTCD = #{BYSTCD} and BGTM = #{BGTM} and ENDTM = #{ENDTM} and STCD = #{STCD}
+    </update>
+    <delete id="deleteOne">
+        delete from ST_RAINSTORMFREQUENCY_RDBZSWZF where BYSTCD = #{BYSTCD} and BGTM = #{BGTM} and ENDTM = #{ENDTM} and STCD = #{STCD}
+    </delete>
+    <insert id="insertALL" parameterType="swzzmodeserver.workserver.pojo.swzzflood.ST_RAINSTORMFREQUENCY_RDBZSWZFPojo">
+        insert into ST_RAINSTORMFREQUENCY_RDBZSWZF(
+            BYSTCD,
+            BGTM,
+            ENDTM,
+            STCD,
+            BGUPZ,
+            ENDUPZ,
+            MAXUPZ,
+            MAXUPZTM,
+            UPZZF,
+            UPZAVG
+            ) values
+        <foreach collection="bpPojo" item="obj" separator=",">
+            (
+            #{obj.BYSTCD},
+            #{obj.BGTM},
+            #{obj.ENDTM},
+            #{obj.STCD},
+            #{obj.BGUPZ},
+            #{obj.ENDUPZ},
+            #{obj.MAXUPZ},
+            #{obj.MAXUPZTM},
+            #{obj.UPZZF},
+            #{obj.UPZAVG}
+            )
+        </foreach>
+    </insert>
+    <update id="updateALL" parameterType="list">
+        <foreach collection="bpPojo" open="begin" close=";end;" item="obj" separator=";">
+            update ST_RAINSTORMFREQUENCY_RDBZSWZF
+            <set>
+                <if test="obj.BGUPZ != null">
+                    BGUPZ = #{obj.BGUPZ},
+                </if>
+                <if test="obj.ENDUPZ != null">
+                    ENDUPZ = #{obj.ENDUPZ},
+                </if>
+                <if test="obj.MAXUPZ != null">
+                    MAXUPZ = #{obj.MAXUPZ},
+                </if>
+                <if test="obj.MAXUPZTM != null">
+                    MAXUPZTM = #{obj.MAXUPZTM},
+                </if>
+                <if test="obj.UPZZF != null">
+                    UPZZF = #{obj.UPZZF},
+                </if>
+                <if test="obj.UPZAVG != null">
+                    UPZAVG = #{obj.UPZAVG},
+                </if>
+            </set>
+            where BYSTCD = #{obj.BYSTCD} and BGTM = #{obj.BGTM} and ENDTM = #{obj.ENDTM} and STCD = #{obj.STCD}
+        </foreach>
+    </update>
+    <delete id="deleteALL" parameterType="list">
+        delete from ST_RAINSTORMFREQUENCY_RDBZSWZF where
+        <foreach collection="bpPojo" item="item" separator="or">
+            (BYSTCD = #{item.kID1} and BGTM = #{item.kID2} and ENDTM = #{item.kID3} and STCD = #{item.stcd})
+        </foreach>
+    </delete>
+</mapper>

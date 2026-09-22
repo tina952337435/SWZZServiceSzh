@@ -38,6 +38,21 @@
         ORDER BY IDTM DESC
     </select>
 
+    <select id="selectCompareList" resultMap="BaseResultMap">
+        SELECT STCD, TO_CHAR(DATEADD(DAY, -1, IDTM), 'YYYY-MM-DD HH24:MI:SS') AS IDTM, STTDRCD, AVZ, AVQ
+        FROM ST_RVAV_R
+        WHERE STTDRCD = #{sttdrcd}
+        AND DATEADD(DAY, -1, IDTM) &gt;= #{stime}
+        AND DATEADD(DAY, -1, IDTM) &lt;= #{etime}
+        <if test="stcdList != null and stcdList.size() > 0">
+            AND STCD IN
+            <foreach collection="stcdList" item="stcd" open="(" separator="," close=")">
+                #{stcd}
+            </foreach>
+        </if>
+        ORDER BY IDTM
+    </select>
+
     <insert id="upsertAll">
         MERGE INTO ST_RVAV_R t
         USING (

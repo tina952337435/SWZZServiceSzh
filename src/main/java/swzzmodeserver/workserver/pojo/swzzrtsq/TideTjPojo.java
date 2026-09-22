@@ -21,7 +21,11 @@ public class TideTjPojo {
     private Double AVGHZ;     // 平均高潮位
     private Double AVGZ;      // 平均水位
     private Double WRZ;       // 警戒水位
+    private Double GRZ;       // 保证水位
     private Double WRZFD;     // 超警戒水位幅度
+    private Double GRZFD;     // 超保证水位幅度
+    private Double OBHTZ;     // 历史最高水位
+    private String OBHTZTM;   // 历史最高水位发生时间
     private Double ZF;        // 水位涨幅
     private Integer WRZCS;    // 超警戒次数
     private Integer WRZTS;    // 潮警天数

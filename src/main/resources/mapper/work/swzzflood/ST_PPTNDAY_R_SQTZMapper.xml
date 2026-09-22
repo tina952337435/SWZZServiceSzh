@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.swzzflood.ST_PPTNDAY_R_SQTZData">
+    <select id="selectList" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_PPTNDAY_R_SQTZPojo">
+        select * from ST_PPTNDAY_R_SQTZ
+        <where>
+            <if test="key != null and key != ''">
+                and (STCD like '%' || #{key} || '%' or WTH like '%' || #{key} || '%')
+            </if>
+        </where>
+    </select>
+    <select id="selectOne" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_PPTNDAY_R_SQTZPojo">
+        select * from ST_PPTNDAY_R_SQTZ
+        where STCD = #{STCD} and TM = #{TM}
+    </select>
+    <insert id="insertOne">
+        insert into ST_PPTNDAY_R_SQTZ
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="STCD != null and STCD != ''">
+                STCD,
+            </if>
+            <if test="TM != null">
+                TM,
+            </if>
+            <if test="DRP != null">
+                DRP,
+            </if>
+            <if test="INTV != null">
+                INTV,
+            </if>
+            <if test="PDR != null">
+                PDR,
+            </if>
+            <if test="DYP != null">
+                DYP,
+            </if>
+            <if test="WTH != null and WTH != ''">
+                WTH,
+            </if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="STCD != null and STCD != ''">
+                #{STCD},
+            </if>
+            <if test="TM != null">
+                #{TM},
+            </if>
+            <if test="DRP != null">
+                #{DRP},
+            </if>
+            <if test="INTV != null">
+                #{INTV},
+            </if>
+            <if test="PDR != null">
+                #{PDR},
+            </if>
+            <if test="DYP != null">
+                #{DYP},
+            </if>
+            <if test="WTH != null and WTH != ''">
+                #{WTH},
+            </if>
+        </trim>
+    </insert>
+    <update id="upDateOne">
+        update ST_PPTNDAY_R_SQTZ
+        <set>
+            <if test="DRP != null">
+                DRP = #{DRP},
+            </if>
+            <if test="INTV != null">
+                INTV = #{INTV},
+            </if>
+            <if test="PDR != null">
+                PDR = #{PDR},
+            </if>
+            <if test="DYP != null">
+                DYP = #{DYP},
+            </if>
+            <if test="WTH != null and WTH != ''">
+                WTH = #{WTH},
+            </if>
+        </set>
+        where STCD = #{STCD} and TM = #{TM}
+    </update>
+    <delete id="deleteOne">
+        delete from ST_PPTNDAY_R_SQTZ where STCD = #{STCD} and TM = #{TM}
+    </delete>
+    <insert id="insertALL" parameterType="swzzmodeserver.workserver.pojo.swzzflood.ST_PPTNDAY_R_SQTZPojo">
+        insert into ST_PPTNDAY_R_SQTZ(
+            STCD,
+            TM,
+            DRP,
+            INTV,
+            PDR,
+            DYP,
+            WTH
+            ) values
+        <foreach collection="bpPojo" item="obj" separator=",">
+            (
+            #{obj.STCD},
+            #{obj.TM},
+            #{obj.DRP},
+            #{obj.INTV},
+            #{obj.PDR},
+            #{obj.DYP},
+            #{obj.WTH}
+            )
+        </foreach>
+    </insert>
+    <update id="updateALL" parameterType="list">
+        <foreach collection="bpPojo" open="begin" close=";end;" item="obj" separator=";">
+            update ST_PPTNDAY_R_SQTZ
+            <set>
+                <if test="obj.DRP != null">
+                    DRP = #{obj.DRP},
+                </if>
+                <if test="obj.INTV != null">
+                    INTV = #{obj.INTV},
+                </if>
+                <if test="obj.PDR != null">
+                    PDR = #{obj.PDR},
+                </if>
+                <if test="obj.DYP != null">
+                    DYP = #{obj.DYP},
+                </if>
+                <if test="obj.WTH != null and obj.WTH != ''">
+                    WTH = #{obj.WTH},
+                </if>
+            </set>
+            where STCD = #{obj.STCD} and TM = #{obj.TM}
+        </foreach>
+    </update>
+    <delete id="deleteALL" parameterType="list">
+        delete from ST_PPTNDAY_R_SQTZ where
+        <foreach collection="bpPojo" item="item" separator="or">
+            (STCD = #{item.stcd} and TM = #{item.kID1})
+        </foreach>
+    </delete>
+</mapper>

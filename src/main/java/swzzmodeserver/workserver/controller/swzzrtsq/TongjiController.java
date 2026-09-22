@@ -23,7 +23,10 @@ import java.util.Map;
  * 数据来源：wds.daydb / wds.monthdb / wds.yeardb
  * 落库：雨量 -> ST_PSTAT_R；潮位极值 -> ST_RVEVS_R；潮位均值 -> ST_RVAV_R
  *
- * element 参数：PPTN=仅雨量 / TIDE=仅潮位 / 不传=全部。
+ * 传参（URL query 参数）：
+ *   stime/etime：时间范围，格式 yyyy-MM-dd HH:mm:ss，不传则走默认回看窗口
+ *   stcd：站点列表，逗号分隔，不传则全部
+ *   element：PPTN=仅雨量 / TIDE=仅潮位 / 不传=全部
  * 因雨量按水文日（8时-8时）、潮位按自然日，日界不同，定时器可分开调：
  *   潮位（自然日）：每天凌晨调 ?element=TIDE
  *   雨量（水文日）：每天 08:30 后调 ?element=PPTN

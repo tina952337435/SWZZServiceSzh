@@ -138,6 +138,7 @@ public class SlpForecastService {
                 row.put("bxsl", round(bxsl, 1));                              // 距保证剩余库容
                 row.put("xjjNyl", round(xjjNyl, 1));                          // 警戒纳雨量
                 row.put("bzNyl", round(bzNyl, 1));                            // 保证纳雨量
+                row.put("dtXsl", round(calcDynamicXsl(bxsl, plnl), 1));  // 动态库容(剩余库容+24h外排)
                 row.put("predictDiffBz", diff(predictSw, base.getBZ_SW()));   // 预测水位距保证水位
                 row.put("predictDiffXjj", diff(predictSw, base.getXJJ_SW())); // 预测水位距新警戒水位
                 row.put("actualDiffBz", diff(actualSw, base.getBZ_SW()));     // 实测水位距保证水位
@@ -159,6 +160,7 @@ public class SlpForecastService {
                 row.put("bxsl", null);
                 row.put("xjjNyl", null);
                 row.put("bzNyl", null);
+                row.put("dtXsl", null);
                 row.put("predictDiffBz", null);
                 row.put("predictDiffXjj", null);
                 row.put("actualDiffBz", null);
@@ -374,6 +376,7 @@ public class SlpForecastService {
             row.put("xslYest", snap != null ? snap.getXSL_YEST() : null);  // 昨日库容(蓄量,1位)
             row.put("jxsl", snap != null ? snap.getJXSL() : null);         // 距警戒水位剩余库容(1位)
             row.put("bxsl", snap != null ? snap.getBXSL() : null);         // 距保证水位剩余库容(1位)
+            row.put("dtXsl", snap != null ? round(calcDynamicXsl(snap.getBXSL(), snap.getPLNL()), 1) : null); // 动态库容(剩余库容+24h外排)
             row.put("process", buildProcessFromSnapshot(procMap.get(base.getSLP_NAME()))); // 水位/蓄量过程
             row.put("lastUpdateTime", lastUpdateTime);                     // 快照更新时间
             result.add(row);
@@ -558,6 +561,12 @@ public class SlpForecastService {
     private Double calcNyl(Double kr, Double plnl, Double area, Double jlxs2) {
         if (kr == null || plnl == null || area == null || jlxs2 == null || jlxs2 == 0) return null;
         return (kr + plnl / 100) / (area * jlxs2) * 1000;
+    }
+
+    /** 动态库容 = 剩余库容[百万m³] + 24h排涝能力[万m³]÷100 */
+    private Double calcDynamicXsl(Double kr, Double plnl) {
+        if (kr == null || plnl == null) return null;
+        return kr + plnl / 100;
     }
 
     /** 生成水位/蓄量过程数组 [{tm, upz, xsl}]，以水位时间序列为基准，蓄量按时间匹配 */

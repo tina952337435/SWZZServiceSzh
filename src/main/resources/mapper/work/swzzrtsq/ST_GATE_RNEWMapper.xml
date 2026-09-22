@@ -213,4 +213,23 @@
         VALUES (s.STCD, s.TM, s.EXKEY, s.EQPTP, s.EQPNO, s.GTQ, s.GTOPNUM, s.GTOPHGT, s.MSQMT, s.TYPE);
         ]]>
     </update>
+
+    <update id="upsertByStcdTm">
+        <![CDATA[
+        merge into ST_GATE_RNEW t
+        using (
+            select * from (
+                select STCD,TM,EXKEY,EQPTP,EQPNO,GTQ,GTOPNUM,GTOPHGT,MSQMT,TYPE,
+                    row_number() over (partition by STCD,EXKEY,EQPNO,EQPTP order by TM desc) rn
+                from ST_GATE_R where STCD = #{stcd} and TM >= #{stime}
+            ) where rn = 1
+        ) s
+        on (t.STCD = s.STCD and t.EXKEY = s.EXKEY and t.EQPNO = s.EQPNO and t.EQPTP = s.EQPTP)
+        when matched then
+            update set t.TM = s.TM, t.GTQ = s.GTQ, t.GTOPNUM = s.GTOPNUM, t.GTOPHGT = s.GTOPHGT, t.MSQMT = s.MSQMT, t.TYPE = s.TYPE
+        when not matched then
+            insert (STCD,TM,EXKEY,EQPTP,EQPNO,GTQ,GTOPNUM,GTOPHGT,MSQMT,TYPE)
+            values (s.STCD,s.TM,s.EXKEY,s.EQPTP,s.EQPNO,s.GTQ,s.GTOPNUM,s.GTOPHGT,s.MSQMT,s.TYPE)
+        ]]>
+    </update>
 </mapper>

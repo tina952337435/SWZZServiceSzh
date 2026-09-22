@@ -48,6 +48,30 @@ public class ST_STBPRP_B_TREEServer {
     }
 
 
+    //返回 pid 及其全部子孙节点（DFS 平铺，含自身）
+    public List<ST_STBPRP_B_TREEPojo> selectSubtreeFlat(String pid){
+        ST_STBPRP_B_TREEPojo param = new ST_STBPRP_B_TREEPojo();
+        param.setPID("");
+        List<ST_STBPRP_B_TREEPojo> allList = data.selectList(param);
+        List<ST_STBPRP_B_TREEPojo> result = new ArrayList<>();
+        collectSubtree(pid,allList,result);
+        return result;
+    }
+
+    private void collectSubtree(String pid,List<ST_STBPRP_B_TREEPojo> allList,List<ST_STBPRP_B_TREEPojo> result){
+        for(ST_STBPRP_B_TREEPojo node : allList){
+            if(pid.equals(node.getID())){
+                result.add(node);
+                for(ST_STBPRP_B_TREEPojo child : allList){
+                    if(pid.equals(child.getPID())){
+                        collectSubtree(child.getID(),allList,result);
+                    }
+                }
+                break;
+            }
+        }
+    }
+
     public ST_STBPRP_B_TREEPojo findChildMenu(ST_STBPRP_B_TREEPojo model,List<ST_STBPRP_B_TREEPojo> mTreeList){
         List<ST_STBPRP_B_TREEPojo> childList = new ArrayList<>();
 

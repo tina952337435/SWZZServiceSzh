@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.swzzflood.SN_TARGETDATAData">
+    <select id="selectList" resultType="swzzmodeserver.workserver.pojo.swzzflood.SN_TARGETDATAPojo">
+        select * from SN_TARGETDATA
+        <where>
+            <if test="key != null and key != ''">
+                and (SID like '%' || #{key} || '%' or FILENAME like '%' || #{key} || '%' or PATHNAME like '%' || #{key} || '%' or OWEN like '%' || #{key} || '%' or FILEPATH like '%' || #{key} || '%')
+            </if>
+        </where>
+    </select>
+    <select id="selectOne" resultType="swzzmodeserver.workserver.pojo.swzzflood.SN_TARGETDATAPojo">
+        select * from SN_TARGETDATA
+        where SID = #{SID}
+    </select>
+    <insert id="insertOne">
+        insert into SN_TARGETDATA
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="SID != null and SID != ''">
+                SID,
+            </if>
+            <if test="FILENAME != null and FILENAME != ''">
+                FILENAME,
+            </if>
+            <if test="PATHNAME != null and PATHNAME != ''">
+                PATHNAME,
+            </if>
+            <if test="OWEN != null and OWEN != ''">
+                OWEN,
+            </if>
+            <if test="FILESIZE != null">
+                FILESIZE,
+            </if>
+            <if test="TIME != null">
+                TIME,
+            </if>
+            <if test="FILEPATH != null and FILEPATH != ''">
+                FILEPATH,
+            </if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="SID != null and SID != ''">
+                #{SID},
+            </if>
+            <if test="FILENAME != null and FILENAME != ''">
+                #{FILENAME},
+            </if>
+            <if test="PATHNAME != null and PATHNAME != ''">
+                #{PATHNAME},
+            </if>
+            <if test="OWEN != null and OWEN != ''">
+                #{OWEN},
+            </if>
+            <if test="FILESIZE != null">
+                #{FILESIZE},
+            </if>
+            <if test="TIME != null">
+                #{TIME},
+            </if>
+            <if test="FILEPATH != null and FILEPATH != ''">
+                #{FILEPATH},
+            </if>
+        </trim>
+    </insert>
+    <update id="upDateOne">
+        update SN_TARGETDATA
+        <set>
+            <if test="FILENAME != null and FILENAME != ''">
+                FILENAME = #{FILENAME},
+            </if>
+            <if test="PATHNAME != null and PATHNAME != ''">
+                PATHNAME = #{PATHNAME},
+            </if>
+            <if test="OWEN != null and OWEN != ''">
+                OWEN = #{OWEN},
+            </if>
+            <if test="FILESIZE != null">
+                FILESIZE = #{FILESIZE},
+            </if>
+            <if test="TIME != null">
+                TIME = #{TIME},
+            </if>
+            <if test="FILEPATH != null and FILEPATH != ''">
+                FILEPATH = #{FILEPATH},
+            </if>
+        </set>
+        where SID = #{SID}
+    </update>
+    <delete id="deleteOne">
+        delete from SN_TARGETDATA where SID = #{SID}
+    </delete>
+    <insert id="insertALL" parameterType="swzzmodeserver.workserver.pojo.swzzflood.SN_TARGETDATAPojo">
+        insert into SN_TARGETDATA(
+            SID,
+            FILENAME,
+            PATHNAME,
+            OWEN,
+            FILESIZE,
+            TIME,
+            FILEPATH
+            ) values
+        <foreach collection="bpPojo" item="obj" separator=",">
+            (
+            #{obj.SID},
+            #{obj.FILENAME},
+            #{obj.PATHNAME},
+            #{obj.OWEN},
+            #{obj.FILESIZE},
+            #{obj.TIME},
+            #{obj.FILEPATH}
+            )
+        </foreach>
+    </insert>
+    <update id="updateALL" parameterType="list">
+        <foreach collection="bpPojo" open="begin" close=";end;" item="obj" separator=";">
+            update SN_TARGETDATA
+            <set>
+                <if test="obj.FILENAME != null and obj.FILENAME != ''">
+                    FILENAME = #{obj.FILENAME},
+                </if>
+                <if test="obj.PATHNAME != null and obj.PATHNAME != ''">
+                    PATHNAME = #{obj.PATHNAME},
+                </if>
+                <if test="obj.OWEN != null and obj.OWEN != ''">
+                    OWEN = #{obj.OWEN},
+                </if>
+                <if test="obj.FILESIZE != null">
+                    FILESIZE = #{obj.FILESIZE},
+                </if>
+                <if test="obj.TIME != null">
+                    TIME = #{obj.TIME},
+                </if>
+                <if test="obj.FILEPATH != null and obj.FILEPATH != ''">
+                    FILEPATH = #{obj.FILEPATH},
+                </if>
+            </set>
+            where SID = #{obj.SID}
+        </foreach>
+    </update>
+    <delete id="deleteALL" parameterType="list">
+        delete from SN_TARGETDATA where
+        <foreach collection="bpPojo" item="item" separator="or">
+            (SID = #{item.kID1})
+        </foreach>
+    </delete>
+</mapper>

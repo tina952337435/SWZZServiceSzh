@@ -169,7 +169,7 @@
             <if test="listSTCD != null and listSTCD.size() > 0 ">
                 and stcd in
                 <foreach collection="listSTCD" close=")" open="(" item="item" separator=",">
-                    '${item}'
+                    #{item}
                 </foreach>
             </if>
         </where>
@@ -188,7 +188,7 @@
             <if test="listSTCD != null and listSTCD.size() > 0 ">
                 and stcd in
                 <foreach collection="listSTCD" close=")" open="(" item="item" separator=",">
-                    '${item}'
+                    #{item}
                 </foreach>
             </if>
         </where>
@@ -207,7 +207,7 @@
             <if test="listSTCD != null and listSTCD.size() > 0 ">
                 and stcd in
                 <foreach collection="listSTCD" close=")" open="(" item="item" separator=",">
-                    '${item}'
+                    #{item}
                 </foreach>
             </if>
             <if test="PATHNAME != null and PATHNAME !=''">

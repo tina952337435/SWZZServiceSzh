@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.swzzflood.ST_RAINFREQUENCY_RData">
+    <select id="selectList" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_RAINFREQUENCY_RPojo">
+        select * from ST_RAINFREQUENCY_R
+        <where>
+            <if test="key != null and key != ''">
+                and (STCD like '%' || #{key} || '%' or STNM like '%' || #{key} || '%' or TYPE like '%' || #{key} || '%')
+            </if>
+        </where>
+    </select>
+    <select id="selectOne" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_RAINFREQUENCY_RPojo">
+        select * from ST_RAINFREQUENCY_R
+        where STCD = #{STCD} and TYPE = #{TYPE}
+    </select>
+    <insert id="insertOne">
+        insert into ST_RAINFREQUENCY_R
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="STCD != null and STCD != ''">
+                STCD,
+            </if>
+            <if test="STNM != null and STNM != ''">
+                STNM,
+            </if>
+            <if test="TYPE != null and TYPE != ''">
+                TYPE,
+            </if>
+            <if test="EX != null">
+                EX,
+            </if>
+            <if test="CV != null">
+                CV,
+            </if>
+            <if test="CVCS != null">
+                CVCS,
+            </if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="STCD != null and STCD != ''">
+                #{STCD},
+            </if>
+            <if test="STNM != null and STNM != ''">
+                #{STNM},
+            </if>
+            <if test="TYPE != null and TYPE != ''">
+                #{TYPE},
+            </if>
+            <if test="EX != null">
+                #{EX},
+            </if>
+            <if test="CV != null">
+                #{CV},
+            </if>
+            <if test="CVCS != null">
+                #{CVCS},
+            </if>
+        </trim>
+    </insert>
+    <update id="upDateOne">
+        update ST_RAINFREQUENCY_R
+        <set>
+            <if test="STNM != null and STNM != ''">
+                STNM = #{STNM},
+            </if>
+            <if test="EX != null">
+                EX = #{EX},
+            </if>
+            <if test="CV != null">
+                CV = #{CV},
+            </if>
+            <if test="CVCS != null">
+                CVCS = #{CVCS},
+            </if>
+        </set>
+        where STCD = #{STCD} and TYPE = #{TYPE}
+    </update>
+    <delete id="deleteOne">
+        delete from ST_RAINFREQUENCY_R where STCD = #{STCD} and TYPE = #{TYPE}
+    </delete>
+    <insert id="insertALL" parameterType="swzzmodeserver.workserver.pojo.swzzflood.ST_RAINFREQUENCY_RPojo">
+        insert into ST_RAINFREQUENCY_R(
+            STCD,
+            STNM,
+            TYPE,
+            EX,
+            CV,
+            CVCS
+            ) values
+        <foreach collection="bpPojo" item="obj" separator=",">
+            (
+            #{obj.STCD},
+            #{obj.STNM},
+            #{obj.TYPE},
+            #{obj.EX},
+            #{obj.CV},
+            #{obj.CVCS}
+            )
+        </foreach>
+    </insert>
+    <update id="updateALL" parameterType="list">
+        <foreach collection="bpPojo" open="begin" close=";end;" item="obj" separator=";">
+            update ST_RAINFREQUENCY_R
+            <set>
+                <if test="obj.STNM != null and obj.STNM != ''">
+                    STNM = #{obj.STNM},
+                </if>
+                <if test="obj.EX != null">
+                    EX = #{obj.EX},
+                </if>
+                <if test="obj.CV != null">
+                    CV = #{obj.CV},
+                </if>
+                <if test="obj.CVCS != null">
+                    CVCS = #{obj.CVCS},
+                </if>
+            </set>
+            where STCD = #{obj.STCD} and TYPE = #{obj.TYPE}
+        </foreach>
+    </update>
+    <delete id="deleteALL" parameterType="list">
+        delete from ST_RAINFREQUENCY_R where
+        <foreach collection="bpPojo" item="item" separator="or">
+            (STCD = #{item.stcd} and TYPE = #{item.kID1})
+        </foreach>
+    </delete>
+</mapper>

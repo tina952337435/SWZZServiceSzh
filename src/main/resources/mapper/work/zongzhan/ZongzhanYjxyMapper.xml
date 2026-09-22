@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.zongzhan.ZongzhanYjxyData">
+
+    <!-- 市级当前防汛响应视图 -->
+    <select id="selectSJYJXYCurrent" resultType="java.util.LinkedHashMap">
+        SELECT ID,
+               YJD_NUMBER,
+               START_TIME,
+               SIGNAL_STAGE,
+               SIGNAL_LEVEL,
+               SIGNAL_LEVEL_ARABIC,
+               SIGNAL_CATEGORY,
+               EARLY_WARNING_NUM,
+               TITLE,
+               CONTENT,
+               QXTYJ_DATE,
+               EARLY_WARNING_YEAR,
+               IS_YANLIAN,
+               ICON_ID
+        FROM SWYWSK.V_SJYJXY_CURRENT_V2
+    </select>
+
+    <!-- 区级当前防汛响应视图 -->
+    <select id="selectQJYJXYCurrent" resultType="java.util.LinkedHashMap">
+        SELECT ID,
+               QYJ_NUMBER,
+               SYJ_NUMBER,
+               XY_DW,
+               RESPONSETIME,
+               XY_TYPE,
+               DEPTWX,
+               ST_NAME,
+               SIGNAL_LEVEL,
+               SIGNAL_LEVEL_ARABIC,
+               SIGNAL_CATEGORY,
+               FB_DETAIL,
+               YEAR,
+               ICON_ID
+        FROM SWYWSK.V_QJYJXY_CURRENT_V2
+    </select>
+
+</mapper>

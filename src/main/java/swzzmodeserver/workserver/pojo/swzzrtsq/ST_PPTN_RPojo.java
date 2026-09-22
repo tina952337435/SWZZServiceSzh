@@ -75,12 +75,22 @@ public class ST_PPTN_RPojo {
     private Double H12DRP;
     /** 片区最大24小时雨量站点 */
     private String H24STNM;
+    /** 片区最大1小时（小时数据滑动，整点小时）雨量站点 */
+    private String HOURMAX1HSTNM;
+    /** 片区最大1小时（小时数据滑动，整点小时）雨量 */
+    private Double HOURMAX1HDRP;
     /** 片区面平均最大60分钟雨量 */
     private Double AREAMAX60MIN;
     /** 片区面平均最大60分钟开始时间 */
     private String AREAMAX60MINSTIME;
     /** 片区面平均最大60分钟结束时间 */
     private String AREAMAX60MINETIME;
+    /** 片区面平均最大1小时（小时数据滑动，整点小时）雨量 */
+    private Double AREAMAX1H;
+    /** 片区面平均最大1小时开始时间 */
+    private String AREAMAX1HSTIME;
+    /** 片区面平均最大1小时结束时间 */
+    private String AREAMAX1HETIME;
     /** 片区面平均最大3小时雨量 */
     private Double AREAMAX3H;
     /** 片区面平均最大3小时开始时间 */

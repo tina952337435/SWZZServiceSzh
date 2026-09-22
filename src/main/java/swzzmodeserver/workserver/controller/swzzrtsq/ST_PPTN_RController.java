@@ -1289,6 +1289,8 @@ public class ST_PPTN_RController {
                                 // 统计片区内各时段最大滑动雨量站点
                                 Double max1hDrp = 0.0, max3hDrp = 0.0, max6hDrp = 0.0, max12hDrp = 0.0, max24hDrp = 0.0;
                                 String max1hStnm = "", max3hStnm = "", max6hStnm = "", max12hStnm = "", max24hStnm = "";
+                                Double hourMax1hDrp = 0.0;
+                                String hourMax1hStnm = "";
                                 for (String gStcd : stcdList) {
                                     MaxRainResultPojo.StationItem item = stationItemMap.get(gStcd);
                                     if (item != null) {
@@ -1296,6 +1298,11 @@ public class ST_PPTN_RController {
                                                 && item.getMax60min().getDrp() > max1hDrp) {
                                             max1hDrp = item.getMax60min().getDrp();
                                             max1hStnm = item.getMax60min().getStnm();
+                                        }
+                                        if (item.getMax1h() != null && item.getMax1h().getDrp() != null
+                                                && item.getMax1h().getDrp() > hourMax1hDrp) {
+                                            hourMax1hDrp = item.getMax1h().getDrp();
+                                            hourMax1hStnm = item.getMax1h().getStnm();
                                         }
                                         if (item.getMax3h() != null && item.getMax3h().getDrp() != null
                                                 && item.getMax3h().getDrp() > max3hDrp) {
@@ -1322,6 +1329,9 @@ public class ST_PPTN_RController {
                                 pojo.setH1DRP(
                                         max1hDrp > 0 ? Double.parseDouble(String.format("%.1f", max1hDrp)) : null);
                                 pojo.setH1STNM(StringUtils.isNotEmpty(max1hStnm) ? max1hStnm : null);
+                                pojo.setHOURMAX1HDRP(hourMax1hDrp > 0
+                                        ? Double.parseDouble(String.format("%.1f", hourMax1hDrp)) : null);
+                                pojo.setHOURMAX1HSTNM(StringUtils.isNotEmpty(hourMax1hStnm) ? hourMax1hStnm : null);
                                 pojo.setH3DRP(
                                         max3hDrp > 0 ? Double.parseDouble(String.format("%.1f", max3hDrp)) : null);
                                 pojo.setH3STNM(StringUtils.isNotEmpty(max3hStnm) ? max3hStnm : null);
@@ -1337,32 +1347,37 @@ public class ST_PPTN_RController {
 
                                 // 片区面平均滑动窗口最大雨量
                                 List<MaxRainResultPojo.WindowRainInfo> areaWindows = areaMaxMap.get(u.getID());
-                                if (areaWindows != null && areaWindows.size() == 5) {
+                                if (areaWindows != null && areaWindows.size() == 6) {
                                     pojo.setAREAMAX60MIN(areaWindows.get(0).getDrp() > 0
                                             ? Double.parseDouble(String.format("%.1f", areaWindows.get(0).getDrp()))
                                             : null);
                                     pojo.setAREAMAX60MINSTIME(areaWindows.get(0).getStime());
                                     pojo.setAREAMAX60MINETIME(areaWindows.get(0).getEtime());
-                                    pojo.setAREAMAX3H(areaWindows.get(1).getDrp() > 0
+                                    pojo.setAREAMAX1H(areaWindows.get(1).getDrp() > 0
                                             ? Double.parseDouble(String.format("%.1f", areaWindows.get(1).getDrp()))
                                             : null);
-                                    pojo.setAREAMAX3HSTIME(areaWindows.get(1).getStime());
-                                    pojo.setAREAMAX3HETIME(areaWindows.get(1).getEtime());
-                                    pojo.setAREAMAX6H(areaWindows.get(2).getDrp() > 0
+                                    pojo.setAREAMAX1HSTIME(areaWindows.get(1).getStime());
+                                    pojo.setAREAMAX1HETIME(areaWindows.get(1).getEtime());
+                                    pojo.setAREAMAX3H(areaWindows.get(2).getDrp() > 0
                                             ? Double.parseDouble(String.format("%.1f", areaWindows.get(2).getDrp()))
                                             : null);
-                                    pojo.setAREAMAX6HSTIME(areaWindows.get(2).getStime());
-                                    pojo.setAREAMAX6HETIME(areaWindows.get(2).getEtime());
-                                    pojo.setAREAMAX12H(areaWindows.get(3).getDrp() > 0
+                                    pojo.setAREAMAX3HSTIME(areaWindows.get(2).getStime());
+                                    pojo.setAREAMAX3HETIME(areaWindows.get(2).getEtime());
+                                    pojo.setAREAMAX6H(areaWindows.get(3).getDrp() > 0
                                             ? Double.parseDouble(String.format("%.1f", areaWindows.get(3).getDrp()))
                                             : null);
-                                    pojo.setAREAMAX12HSTIME(areaWindows.get(3).getStime());
-                                    pojo.setAREAMAX12HETIME(areaWindows.get(3).getEtime());
-                                    pojo.setAREAMAX24H(areaWindows.get(4).getDrp() > 0
+                                    pojo.setAREAMAX6HSTIME(areaWindows.get(3).getStime());
+                                    pojo.setAREAMAX6HETIME(areaWindows.get(3).getEtime());
+                                    pojo.setAREAMAX12H(areaWindows.get(4).getDrp() > 0
                                             ? Double.parseDouble(String.format("%.1f", areaWindows.get(4).getDrp()))
                                             : null);
-                                    pojo.setAREAMAX24HSTIME(areaWindows.get(4).getStime());
-                                    pojo.setAREAMAX24HETIME(areaWindows.get(4).getEtime());
+                                    pojo.setAREAMAX12HSTIME(areaWindows.get(4).getStime());
+                                    pojo.setAREAMAX12HETIME(areaWindows.get(4).getEtime());
+                                    pojo.setAREAMAX24H(areaWindows.get(5).getDrp() > 0
+                                            ? Double.parseDouble(String.format("%.1f", areaWindows.get(5).getDrp()))
+                                            : null);
+                                    pojo.setAREAMAX24HSTIME(areaWindows.get(5).getStime());
+                                    pojo.setAREAMAX24HETIME(areaWindows.get(5).getEtime());
                                 }
 
                             }
@@ -1531,11 +1546,18 @@ public class ST_PPTN_RController {
                                 // --- 片区内各时段最大滑动雨量站点 ---
                                 Double max1hDrp = 0.0, max3hDrp = 0.0, max6hDrp = 0.0, max12hDrp = 0.0, max24hDrp = 0.0;
                                 String max1hStnm = "", max3hStnm = "", max6hStnm = "", max12hStnm = "", max24hStnm = "";
+                                Double hourMax1hDrp = 0.0;
+                                String hourMax1hStnm = "";
                                 for (MaxRainResultPojo.StationItem item : groupItems) {
                                     if (item.getMax60min() != null && item.getMax60min().getDrp() != null
                                             && item.getMax60min().getDrp() > max1hDrp) {
                                         max1hDrp = item.getMax60min().getDrp();
                                         max1hStnm = item.getMax60min().getStnm();
+                                    }
+                                    if (item.getMax1h() != null && item.getMax1h().getDrp() != null
+                                            && item.getMax1h().getDrp() > hourMax1hDrp) {
+                                        hourMax1hDrp = item.getMax1h().getDrp();
+                                        hourMax1hStnm = item.getMax1h().getStnm();
                                     }
                                     if (item.getMax3h() != null && item.getMax3h().getDrp() != null
                                             && item.getMax3h().getDrp() > max3hDrp) {
@@ -1561,6 +1583,9 @@ public class ST_PPTN_RController {
                                 pojo.setMax1hDrp(
                                         max1hDrp > 0 ? Double.parseDouble(String.format("%.1f", max1hDrp)) : null);
                                 pojo.setMax1hStnm(StringUtils.isNotEmpty(max1hStnm) ? max1hStnm : null);
+                                pojo.setHourMax1hDrp(hourMax1hDrp > 0
+                                        ? Double.parseDouble(String.format("%.1f", hourMax1hDrp)) : null);
+                                pojo.setHourMax1hStnm(StringUtils.isNotEmpty(hourMax1hStnm) ? hourMax1hStnm : null);
                                 pojo.setMax3hDrp(
                                         max3hDrp > 0 ? Double.parseDouble(String.format("%.1f", max3hDrp)) : null);
                                 pojo.setMax3hStnm(StringUtils.isNotEmpty(max3hStnm) ? max3hStnm : null);
@@ -1576,32 +1601,37 @@ public class ST_PPTN_RController {
 
                                 // --- 片区面平均滑动窗口最大雨量 ---
                                 List<MaxRainResultPojo.WindowRainInfo> areaWindows = areaMaxMap.get(u.getID());
-                                if (areaWindows != null && areaWindows.size() == 5) {
+                                if (areaWindows != null && areaWindows.size() == 6) {
                                     pojo.setAreaMax60min(areaWindows.get(0).getDrp() > 0
                                             ? Double.parseDouble(String.format("%.1f", areaWindows.get(0).getDrp()))
                                             : null);
                                     pojo.setAreaMax60minStime(areaWindows.get(0).getStime());
                                     pojo.setAreaMax60minEtime(areaWindows.get(0).getEtime());
-                                    pojo.setAreaMax3h(areaWindows.get(1).getDrp() > 0
+                                    pojo.setAreaMax1h(areaWindows.get(1).getDrp() > 0
                                             ? Double.parseDouble(String.format("%.1f", areaWindows.get(1).getDrp()))
                                             : null);
-                                    pojo.setAreaMax3hStime(areaWindows.get(1).getStime());
-                                    pojo.setAreaMax3hEtime(areaWindows.get(1).getEtime());
-                                    pojo.setAreaMax6h(areaWindows.get(2).getDrp() > 0
+                                    pojo.setAreaMax1hStime(areaWindows.get(1).getStime());
+                                    pojo.setAreaMax1hEtime(areaWindows.get(1).getEtime());
+                                    pojo.setAreaMax3h(areaWindows.get(2).getDrp() > 0
                                             ? Double.parseDouble(String.format("%.1f", areaWindows.get(2).getDrp()))
                                             : null);
-                                    pojo.setAreaMax6hStime(areaWindows.get(2).getStime());
-                                    pojo.setAreaMax6hEtime(areaWindows.get(2).getEtime());
-                                    pojo.setAreaMax12h(areaWindows.get(3).getDrp() > 0
+                                    pojo.setAreaMax3hStime(areaWindows.get(2).getStime());
+                                    pojo.setAreaMax3hEtime(areaWindows.get(2).getEtime());
+                                    pojo.setAreaMax6h(areaWindows.get(3).getDrp() > 0
                                             ? Double.parseDouble(String.format("%.1f", areaWindows.get(3).getDrp()))
                                             : null);
-                                    pojo.setAreaMax12hStime(areaWindows.get(3).getStime());
-                                    pojo.setAreaMax12hEtime(areaWindows.get(3).getEtime());
-                                    pojo.setAreaMax24h(areaWindows.get(4).getDrp() > 0
+                                    pojo.setAreaMax6hStime(areaWindows.get(3).getStime());
+                                    pojo.setAreaMax6hEtime(areaWindows.get(3).getEtime());
+                                    pojo.setAreaMax12h(areaWindows.get(4).getDrp() > 0
                                             ? Double.parseDouble(String.format("%.1f", areaWindows.get(4).getDrp()))
                                             : null);
-                                    pojo.setAreaMax24hStime(areaWindows.get(4).getStime());
-                                    pojo.setAreaMax24hEtime(areaWindows.get(4).getEtime());
+                                    pojo.setAreaMax12hStime(areaWindows.get(4).getStime());
+                                    pojo.setAreaMax12hEtime(areaWindows.get(4).getEtime());
+                                    pojo.setAreaMax24h(areaWindows.get(5).getDrp() > 0
+                                            ? Double.parseDouble(String.format("%.1f", areaWindows.get(5).getDrp()))
+                                            : null);
+                                    pojo.setAreaMax24hStime(areaWindows.get(5).getStime());
+                                    pojo.setAreaMax24hEtime(areaWindows.get(5).getEtime());
                                 }
 
                             }
@@ -1804,8 +1834,7 @@ public class ST_PPTN_RController {
         StopWatch watch = new StopWatch();
         watch.start();
         Date date = new Date(new Date().getTime() - 24 * 60 * 60 * 1000);
-        String stcd = "", stime = DateUtil.dateFormat(date, "yyyy-MM-dd HH:mm:ss"), etime = "", PID = "", ADMAUTH = "",
-                STNM = "", pathname = "";
+        String stime = DateUtil.dateFormat(date, "yyyy-MM-dd HH:mm:ss"), etime = "", ADMAUTH = "", pathname = "";
 
         if (null != param.getStime()) {
             stime = param.getStime();
@@ -1820,14 +1849,63 @@ public class ST_PPTN_RController {
             pathname = param.getPathname();
         }
         List<String> stcdList = new ArrayList<>();
-        if (null != param.getStcd()) {
+        if (null != param.getStcd() && !param.getStcd().isEmpty()) {
             stcdList = Arrays.asList(param.getStcd().split(","));
         }
+
+        // 查询基础站信息（列头：站码:站名）
+        List<ST_STBPRP_BPojo> stStbprpBList = stbprpBData.selectList(stcdList, null);
+        Map<String, String> stnmMap = new HashMap<>();
+        if (null != stStbprpBList) {
+            for (ST_STBPRP_BPojo b : stStbprpBList) {
+                if (b.getSTCD() != null) {
+                    stnmMap.put(b.getSTCD(), b.getSTNM());
+                }
+            }
+        }
+
+        // 查询多站雨量（按 pathname 分 日/小时/累计/实时）
         List<ST_PPTN_RPojo> mList = new ArrayList<>();
-        mList = data.querySUMDRPList(stime, etime, ADMAUTH, stcdList);
+        if ("DAY".equals(pathname)) {
+            mList = data.queryDAYDRPList(stime, etime, ADMAUTH, stcdList);
+        } else if ("HOUR".equals(pathname)) {
+            mList = data.queryHOURDRPList(stime, etime, ADMAUTH, stcdList);
+        } else if ("SUM".equals(pathname)) {
+            mList = data.querySUMDRPList(stime, etime, ADMAUTH, stcdList);
+        } else {
+            mList = data.queryDRPList(stime, etime, ADMAUTH, stcdList);
+        }
+
         Map<String, Object> map = new HashMap<>();
         List<String> stcdListnm = new ArrayList<>();
         List<Map<String, Object>> mapList = new ArrayList<>();
+        // 列头：站码:站名（按传入站码顺序）
+        for (String stcd : stcdList) {
+            stcdListnm.add(stcd + ":" + stnmMap.getOrDefault(stcd, stcd));
+        }
+
+        if (null != mList && mList.size() > 0) {
+            // 按时间分组，铺成「时间 × 站点」透视表（SUM 模式只有一行）
+            List<String> finalStcdList = stcdList;
+            LinkedHashMap<String, List<ST_PPTN_RPojo>> groupedByTm = mList.stream()
+                    .filter(p -> p.getTM() != null)
+                    .sorted(Comparator.comparing(ST_PPTN_RPojo::getTM))
+                    .collect(Collectors.groupingBy(ST_PPTN_RPojo::getTM, LinkedHashMap::new, Collectors.toList()));
+            groupedByTm.forEach((finaTime, listByTm) -> {
+                Map<String, Object> row = new HashMap<>();
+                row.put("tm", finaTime);
+                Map<String, Double> stcdDrpMap = new HashMap<>();
+                for (ST_PPTN_RPojo pojo : listByTm) {
+                    if (pojo.getSTCD() != null && pojo.getDRP() != null) {
+                        stcdDrpMap.put(pojo.getSTCD(), pojo.getDRP());
+                    }
+                }
+                for (String stcd : finalStcdList) {
+                    row.put(stcd + "drp", stcdDrpMap.getOrDefault(stcd, 0.0));
+                }
+                mapList.add(row);
+            });
+        }
         map.put("listSTCD", stcdListnm);
         map.put("list", mapList);
         JSONObject json = new JSONObject(map);

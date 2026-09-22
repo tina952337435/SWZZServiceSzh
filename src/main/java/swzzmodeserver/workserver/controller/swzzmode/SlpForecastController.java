@@ -173,7 +173,7 @@ public class SlpForecastController {
 
         // 精简字段 + 全市汇总累加
         List<Map<String, Object>> list = new ArrayList<>();
-        double sumXsl = 0, sumBxsl = 0, sumPlnl = 0, sumAreaJlx = 0;      // 全市
+        double sumXsl = 0, sumBxsl = 0, sumPlnl = 0, sumAreaJlx = 0, sumDtXsl = 0;      // 全市
         for (Map<String, Object> full : fullList) {
             String slpName = String.valueOf(full.get("slpName"));
 
@@ -189,12 +189,14 @@ public class SlpForecastController {
             item.put("slpName", slpName);                                                       // 水利名称
             item.put("sw", isModel ? full.get("sw") : full.get("actualSw"));               // 实测水位
             item.put("xsl", isModel ? full.get("xsl") : full.get("actualXsl"));            // 当前库容
+            item.put("dtXsl", full.get("dtXsl"));                                         // 动态库容
             item.put("bxsl", full.get("bxsl"));                                            // 距保证水位剩余库容
             item.put("nyl", full.get("bzNyl"));                                            // 纳雨量(保证)
             item.put("tm", isModel ? full.get("swTm") : full.get("actualTm"));            // 实测水位对应时间
             list.add(item);
 
             sumXsl += toDouble(isModel ? full.get("xsl") : full.get("actualXsl"));
+            sumDtXsl += toDouble(full.get("dtXsl"));
             sumBxsl += toDouble(full.get("bxsl"));
             sumPlnl += toDouble(full.get("plnl"));
         }
@@ -202,6 +204,7 @@ public class SlpForecastController {
         // 全市汇总
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("xsl", round(sumXsl, 1));    // 全市总蓄量
+        summary.put("dtXsl", round(sumDtXsl, 1));  // 全市动态库容
         summary.put("bxsl", round(sumBxsl, 1));  // 全市保证可调蓄库容
         summary.put("nyl", sumAreaJlx != 0 ? round((sumBxsl + sumPlnl / 100) / sumAreaJlx * 1000, 1) : null); // 全市纳雨量
 

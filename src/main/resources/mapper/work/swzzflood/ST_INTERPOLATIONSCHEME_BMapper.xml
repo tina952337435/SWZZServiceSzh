@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.swzzflood.ST_INTERPOLATIONSCHEME_BData">
+    <select id="selectList" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_INTERPOLATIONSCHEME_BPojo">
+        select * from ST_INTERPOLATIONSCHEME_B
+        <where>
+            <if test="key != null and key != ''">
+                and (CID like '%' || #{key} || '%' or STCD like '%' || #{key} || '%' or STNM like '%' || #{key} || '%' or QUEDATE like '%' || #{key} || '%' or ZHAIQUEDATE like '%' || #{key} || '%' or FANGAN like '%' || #{key} || '%' or NOTE like '%' || #{key} || '%' or CSTCD like '%' || #{key} || '%' or ISDAITI like '%' || #{key} || '%' or SPECIALYEAR like '%' || #{key} || '%')
+            </if>
+        </where>
+    </select>
+    <select id="selectOne" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_INTERPOLATIONSCHEME_BPojo">
+        select * from ST_INTERPOLATIONSCHEME_B
+        where CID = #{CID}
+    </select>
+    <insert id="insertOne">
+        insert into ST_INTERPOLATIONSCHEME_B
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="CID != null and CID != ''">
+                CID,
+            </if>
+            <if test="STCD != null and STCD != ''">
+                STCD,
+            </if>
+            <if test="STNM != null and STNM != ''">
+                STNM,
+            </if>
+            <if test="QUEDATE != null and QUEDATE != ''">
+                QUEDATE,
+            </if>
+            <if test="ZHAIQUEDATE != null and ZHAIQUEDATE != ''">
+                ZHAIQUEDATE,
+            </if>
+            <if test="FANGAN != null and FANGAN != ''">
+                FANGAN,
+            </if>
+            <if test="NOTE != null and NOTE != ''">
+                NOTE,
+            </if>
+            <if test="STARTYEAR != null">
+                STARTYEAR,
+            </if>
+            <if test="ENDYEAR != null">
+                ENDYEAR,
+            </if>
+            <if test="CSTCD != null and CSTCD != ''">
+                CSTCD,
+            </if>
+            <if test="ISDAITI != null and ISDAITI != ''">
+                ISDAITI,
+            </if>
+            <if test="SPECIALYEAR != null and SPECIALYEAR != ''">
+                SPECIALYEAR,
+            </if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="CID != null and CID != ''">
+                #{CID},
+            </if>
+            <if test="STCD != null and STCD != ''">
+                #{STCD},
+            </if>
+            <if test="STNM != null and STNM != ''">
+                #{STNM},
+            </if>
+            <if test="QUEDATE != null and QUEDATE != ''">
+                #{QUEDATE},
+            </if>
+            <if test="ZHAIQUEDATE != null and ZHAIQUEDATE != ''">
+                #{ZHAIQUEDATE},
+            </if>
+            <if test="FANGAN != null and FANGAN != ''">
+                #{FANGAN},
+            </if>
+            <if test="NOTE != null and NOTE != ''">
+                #{NOTE},
+            </if>
+            <if test="STARTYEAR != null">
+                #{STARTYEAR},
+            </if>
+            <if test="ENDYEAR != null">
+                #{ENDYEAR},
+            </if>
+            <if test="CSTCD != null and CSTCD != ''">
+                #{CSTCD},
+            </if>
+            <if test="ISDAITI != null and ISDAITI != ''">
+                #{ISDAITI},
+            </if>
+            <if test="SPECIALYEAR != null and SPECIALYEAR != ''">
+                #{SPECIALYEAR},
+            </if>
+        </trim>
+    </insert>
+    <update id="upDateOne">
+        update ST_INTERPOLATIONSCHEME_B
+        <set>
+            <if test="STCD != null and STCD != ''">
+                STCD = #{STCD},
+            </if>
+            <if test="STNM != null and STNM != ''">
+                STNM = #{STNM},
+            </if>
+            <if test="QUEDATE != null and QUEDATE != ''">
+                QUEDATE = #{QUEDATE},
+            </if>
+            <if test="ZHAIQUEDATE != null and ZHAIQUEDATE != ''">
+                ZHAIQUEDATE = #{ZHAIQUEDATE},
+            </if>
+            <if test="FANGAN != null and FANGAN != ''">
+                FANGAN = #{FANGAN},
+            </if>
+            <if test="NOTE != null and NOTE != ''">
+                NOTE = #{NOTE},
+            </if>
+            <if test="STARTYEAR != null">
+                STARTYEAR = #{STARTYEAR},
+            </if>
+            <if test="ENDYEAR != null">
+                ENDYEAR = #{ENDYEAR},
+            </if>
+            <if test="CSTCD != null and CSTCD != ''">
+                CSTCD = #{CSTCD},
+            </if>
+            <if test="ISDAITI != null and ISDAITI != ''">
+                ISDAITI = #{ISDAITI},
+            </if>
+            <if test="SPECIALYEAR != null and SPECIALYEAR != ''">
+                SPECIALYEAR = #{SPECIALYEAR},
+            </if>
+        </set>
+        where CID = #{CID}
+    </update>
+    <delete id="deleteOne">
+        delete from ST_INTERPOLATIONSCHEME_B where CID = #{CID}
+    </delete>
+    <insert id="insertALL" parameterType="swzzmodeserver.workserver.pojo.swzzflood.ST_INTERPOLATIONSCHEME_BPojo">
+        insert into ST_INTERPOLATIONSCHEME_B(
+            CID,
+            STCD,
+            STNM,
+            QUEDATE,
+            ZHAIQUEDATE,
+            FANGAN,
+            NOTE,
+            STARTYEAR,
+            ENDYEAR,
+            CSTCD,
+            ISDAITI,
+            SPECIALYEAR
+            ) values
+        <foreach collection="bpPojo" item="obj" separator=",">
+            (
+            #{obj.CID},
+            #{obj.STCD},
+            #{obj.STNM},
+            #{obj.QUEDATE},
+            #{obj.ZHAIQUEDATE},
+            #{obj.FANGAN},
+            #{obj.NOTE},
+            #{obj.STARTYEAR},
+            #{obj.ENDYEAR},
+            #{obj.CSTCD},
+            #{obj.ISDAITI},
+            #{obj.SPECIALYEAR}
+            )
+        </foreach>
+    </insert>
+    <update id="updateALL" parameterType="list">
+        <foreach collection="bpPojo" open="begin" close=";end;" item="obj" separator=";">
+            update ST_INTERPOLATIONSCHEME_B
+            <set>
+                <if test="obj.STCD != null and obj.STCD != ''">
+                    STCD = #{obj.STCD},
+                </if>
+                <if test="obj.STNM != null and obj.STNM != ''">
+                    STNM = #{obj.STNM},
+                </if>
+                <if test="obj.QUEDATE != null and obj.QUEDATE != ''">
+                    QUEDATE = #{obj.QUEDATE},
+                </if>
+                <if test="obj.ZHAIQUEDATE != null and obj.ZHAIQUEDATE != ''">
+                    ZHAIQUEDATE = #{obj.ZHAIQUEDATE},
+                </if>
+                <if test="obj.FANGAN != null and obj.FANGAN != ''">
+                    FANGAN = #{obj.FANGAN},
+                </if>
+                <if test="obj.NOTE != null and obj.NOTE != ''">
+                    NOTE = #{obj.NOTE},
+                </if>
+                <if test="obj.STARTYEAR != null">
+                    STARTYEAR = #{obj.STARTYEAR},
+                </if>
+                <if test="obj.ENDYEAR != null">
+                    ENDYEAR = #{obj.ENDYEAR},
+                </if>
+                <if test="obj.CSTCD != null and obj.CSTCD != ''">
+                    CSTCD = #{obj.CSTCD},
+                </if>
+                <if test="obj.ISDAITI != null and obj.ISDAITI != ''">
+                    ISDAITI = #{obj.ISDAITI},
+                </if>
+                <if test="obj.SPECIALYEAR != null and obj.SPECIALYEAR != ''">
+                    SPECIALYEAR = #{obj.SPECIALYEAR},
+                </if>
+            </set>
+            where CID = #{obj.CID}
+        </foreach>
+    </update>
+    <delete id="deleteALL" parameterType="list">
+        delete from ST_INTERPOLATIONSCHEME_B where
+        <foreach collection="bpPojo" item="item" separator="or">
+            (CID = #{item.kID1})
+        </foreach>
+    </delete>
+</mapper>

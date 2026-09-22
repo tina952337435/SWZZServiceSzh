@@ -286,6 +286,17 @@
             </if>
         </where>
     </select>
+    <select id="selectFeatureList" resultType="swzzmodeserver.workserver.pojo.swzzrtsq.WaterFeaturePojo">
+        select A.STCD,A.BSNM,A.STNM,A.RVNM,A.STTP,A.FRGRD,A.ESSTYM,B.WRZ,B.GRZ,B.IVHZ,B.IVHZTM from ST_STBPRP_B as A left join ST_RVFCCH_B as B on A.STCD = B.STCD
+        <where>
+            <if test="STCDList != null and STCDList.size() > 0">
+                and A.STCD in
+                <foreach collection="STCDList" open="(" close=")" item="STCD" separator=",">
+                    #{STCD}
+                </foreach>
+            </if>
+        </where>
+    </select>
     <select id="selectStbprpBList" resultType="swzzmodeserver.workserver.pojo.swzzrtsq.ST_STBPRP_BPojo">
         select * from ST_STBPRP_BLIST
         <where>

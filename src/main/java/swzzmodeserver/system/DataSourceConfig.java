@@ -69,10 +69,25 @@ public class DataSourceConfig {
         return DataSourceBuilder.create().build();
     }
 
+    @Primary
+    @Bean(name="shareDataSource")
+    @Qualifier("shareDataSource")
+    @ConfigurationProperties(prefix = "spring.datasource.share")
+    public DataSource shareDataSource(){
+        return DataSourceBuilder.create().build();
+    }
+
     @Bean(name="wdsDataSource")
     @Qualifier("wdsDataSource")
     @ConfigurationProperties(prefix = "spring.datasource.wds")
     public DataSource wdsDataSource(){
+        return DataSourceBuilder.create().build();
+    }
+
+    @Bean(name="zongzhanDataSource")
+    @Qualifier("zongzhanDataSource")
+    @ConfigurationProperties(prefix = "spring.datasource.zongzhan")
+    public DataSource zongzhanDataSource(){
         return DataSourceBuilder.create().build();
     }
 }

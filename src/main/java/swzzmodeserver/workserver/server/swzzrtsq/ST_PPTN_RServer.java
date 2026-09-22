@@ -288,10 +288,10 @@ public class ST_PPTN_RServer {
         long[] times5min = buildTimes(stEpoch, etEpoch, 5 * 60 * 1000L);
         long windowMs60min = 60L * 60 * 1000L;
 
-        // 1小时网格（用于 3h/6h/12h/24h 窗口）
+        // 1小时网格（用于 1h/3h/6h/12h/24h 窗口）
         long[] timesHour = buildTimes(stEpoch, etEpoch, 60L * 60 * 1000L);
-        long[] windowMsHours = { 3L * 60 * 60 * 1000, 6L * 60 * 60 * 1000, 12L * 60 * 60 * 1000,
-                24L * 60 * 60 * 1000 };
+        long[] windowMsHours = { 1L * 60 * 60 * 1000, 3L * 60 * 60 * 1000, 6L * 60 * 60 * 1000,
+                12L * 60 * 60 * 1000, 24L * 60 * 60 * 1000 };
 
         // 仅用于输出格式化（调用次数少，无需优化）
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
@@ -322,7 +322,7 @@ public class ST_PPTN_RServer {
             // 如果该站没有任何雨量数据，直接填充空结果跳过滑动窗口计算
             if (stRain5min.isEmpty() && stRainHour.isEmpty()) {
                 stationNoRain++;
-                for (int w = 0; w < 5; w++) {
+                for (int w = 0; w < 6; w++) {
                     MaxRainResultPojo.WindowRainInfo win = new MaxRainResultPojo.WindowRainInfo();
                     win.setStcd(stcd);
                     win.setDrp(0.0);
@@ -348,9 +348,9 @@ public class ST_PPTN_RServer {
             }
             item.setMax60min(win60);
 
-            // 3h/6h/12h/24h 窗口：1小时网格
+            // 1h/3h/6h/12h/24h 窗口：1小时网格
             long[] prefixHour = buildPrefix(stRainHour, timesHour);
-            for (int w = 0; w < 4; w++) {
+            for (int w = 0; w < 5; w++) {
                 long[] rw = slideSingleWindow(prefixHour, timesHour, windowMsHours[w]);
                 MaxRainResultPojo.WindowRainInfo win = new MaxRainResultPojo.WindowRainInfo();
                 win.setStcd(stcd);
@@ -372,10 +372,11 @@ public class ST_PPTN_RServer {
 
         MaxRainResultPojo.Summary summary = new MaxRainResultPojo.Summary();
         summary.setMax60min(findGlobalMax(stationItems, 0));
-        summary.setMax3h(findGlobalMax(stationItems, 1));
-        summary.setMax6h(findGlobalMax(stationItems, 2));
-        summary.setMax12h(findGlobalMax(stationItems, 3));
-        summary.setMax24h(findGlobalMax(stationItems, 4));
+        summary.setMax1h(findGlobalMax(stationItems, 1));
+        summary.setMax3h(findGlobalMax(stationItems, 2));
+        summary.setMax6h(findGlobalMax(stationItems, 3));
+        summary.setMax12h(findGlobalMax(stationItems, 4));
+        summary.setMax24h(findGlobalMax(stationItems, 5));
         result.setSummary(summary);
 
         long t3 = System.currentTimeMillis();
@@ -521,15 +522,18 @@ public class ST_PPTN_RServer {
                 item.setMax60min(win);
                 break;
             case 1:
-                item.setMax3h(win);
+                item.setMax1h(win);
                 break;
             case 2:
-                item.setMax6h(win);
+                item.setMax3h(win);
                 break;
             case 3:
-                item.setMax12h(win);
+                item.setMax6h(win);
                 break;
             case 4:
+                item.setMax12h(win);
+                break;
+            case 5:
                 item.setMax24h(win);
                 break;
         }
@@ -545,15 +549,18 @@ public class ST_PPTN_RServer {
                     win = item.getMax60min();
                     break;
                 case 1:
-                    win = item.getMax3h();
+                    win = item.getMax1h();
                     break;
                 case 2:
-                    win = item.getMax6h();
+                    win = item.getMax3h();
                     break;
                 case 3:
-                    win = item.getMax12h();
+                    win = item.getMax6h();
                     break;
                 case 4:
+                    win = item.getMax12h();
+                    break;
+                case 5:
                     win = item.getMax24h();
                     break;
             }
@@ -613,10 +620,10 @@ public class ST_PPTN_RServer {
         long[] times5min = buildTimes(stEpoch, etEpoch, 5 * 60 * 1000L);
         long windowMs60min = 60L * 60 * 1000L;
 
-        // 1小时网格（3h/6h/12h/24h 窗口）
+        // 1小时网格（1h/3h/6h/12h/24h 窗口）
         long[] timesHour = buildTimes(stEpoch, etEpoch, 60L * 60 * 1000L);
-        long[] windowMsHours = { 3L * 60 * 60 * 1000, 6L * 60 * 60 * 1000, 12L * 60 * 60 * 1000,
-                24L * 60 * 60 * 1000 };
+        long[] windowMsHours = { 1L * 60 * 60 * 1000, 3L * 60 * 60 * 1000, 6L * 60 * 60 * 1000,
+                12L * 60 * 60 * 1000, 24L * 60 * 60 * 1000 };
 
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
 
@@ -627,7 +634,7 @@ public class ST_PPTN_RServer {
             }
             int stationCount = stcdList.size();
 
-            List<MaxRainResultPojo.WindowRainInfo> windows = new ArrayList<>(5);
+            List<MaxRainResultPojo.WindowRainInfo> windows = new ArrayList<>(6);
 
             // 60min 窗口：5分钟网格面平均
             long[] areaSum5min = buildAreaSum(rainMap5min, stcdList, times5min);
@@ -635,10 +642,10 @@ public class ST_PPTN_RServer {
             long[] r60 = slideSingleWindow(prefix5min, times5min, windowMs60min);
             windows.add(buildAreaWindow(r60, times5min, stationCount, sdf));
 
-            // 3h/6h/12h/24h 窗口：1小时网格面平均
+            // 1h/3h/6h/12h/24h 窗口：1小时网格面平均
             long[] areaSumHour = buildAreaSum(rainMapHour, stcdList, timesHour);
             long[] prefixHour = prefixSum(areaSumHour);
-            for (int w = 0; w < 4; w++) {
+            for (int w = 0; w < 5; w++) {
                 long[] rw = slideSingleWindow(prefixHour, timesHour, windowMsHours[w]);
                 windows.add(buildAreaWindow(rw, timesHour, stationCount, sdf));
             }

@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.swzzflood.ST_KP_RData">
+    <select id="selectList" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_KP_RPojo">
+        select * from ST_KP_R
+        <where>
+            <if test="key != null and key != ''">
+                and (KPID like '%' || #{key} || '%' or P like '%' || #{key} || '%')
+            </if>
+        </where>
+    </select>
+    <select id="selectOne" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_KP_RPojo">
+        select * from ST_KP_R
+        where KPID = #{KPID}
+    </select>
+    <insert id="insertOne">
+        insert into ST_KP_R
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="KPID != null and KPID != ''">
+                KPID,
+            </if>
+            <if test="P != null and P != ''">
+                P,
+            </if>
+            <if test="CV != null">
+                CV,
+            </if>
+            <if test="KP != null">
+                KP,
+            </if>
+            <if test="CS != null">
+                CS,
+            </if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="KPID != null and KPID != ''">
+                #{KPID},
+            </if>
+            <if test="P != null and P != ''">
+                #{P},
+            </if>
+            <if test="CV != null">
+                #{CV},
+            </if>
+            <if test="KP != null">
+                #{KP},
+            </if>
+            <if test="CS != null">
+                #{CS},
+            </if>
+        </trim>
+    </insert>
+    <update id="upDateOne">
+        update ST_KP_R
+        <set>
+            <if test="P != null and P != ''">
+                P = #{P},
+            </if>
+            <if test="CV != null">
+                CV = #{CV},
+            </if>
+            <if test="KP != null">
+                KP = #{KP},
+            </if>
+            <if test="CS != null">
+                CS = #{CS},
+            </if>
+        </set>
+        where KPID = #{KPID}
+    </update>
+    <delete id="deleteOne">
+        delete from ST_KP_R where KPID = #{KPID}
+    </delete>
+    <insert id="insertALL" parameterType="swzzmodeserver.workserver.pojo.swzzflood.ST_KP_RPojo">
+        insert into ST_KP_R(
+            KPID,
+            P,
+            CV,
+            KP,
+            CS
+            ) values
+        <foreach collection="bpPojo" item="obj" separator=",">
+            (
+            #{obj.KPID},
+            #{obj.P},
+            #{obj.CV},
+            #{obj.KP},
+            #{obj.CS}
+            )
+        </foreach>
+    </insert>
+    <update id="updateALL" parameterType="list">
+        <foreach collection="bpPojo" open="begin" close=";end;" item="obj" separator=";">
+            update ST_KP_R
+            <set>
+                <if test="obj.P != null and obj.P != ''">
+                    P = #{obj.P},
+                </if>
+                <if test="obj.CV != null">
+                    CV = #{obj.CV},
+                </if>
+                <if test="obj.KP != null">
+                    KP = #{obj.KP},
+                </if>
+                <if test="obj.CS != null">
+                    CS = #{obj.CS},
+                </if>
+            </set>
+            where KPID = #{obj.KPID}
+        </foreach>
+    </update>
+    <delete id="deleteALL" parameterType="list">
+        delete from ST_KP_R where
+        <foreach collection="bpPojo" item="item" separator="or">
+            (KPID = #{item.kID1})
+        </foreach>
+    </delete>
+</mapper>
