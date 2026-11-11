@@ -9,6 +9,8 @@ import org.springframework.web.bind.annotation.RestController;
 import swzzmodeserver.tools.*;
 import swzzmodeserver.workserver.data.swzzmode.ES_TIDALFORECASTGCData;
 import swzzmodeserver.workserver.data.swzzmode.ST_ASTRONOMICALTIDE_RData;
+import swzzmodeserver.workserver.pojo.swzzmode.ES_TIDALFORECAST_JOINParam;
+import swzzmodeserver.workserver.pojo.swzzmode.ES_TIDALFORECAST_JOINPojo;
 import swzzmodeserver.workserver.pojo.swzzmode.ES_TIDALFORECASTGCPojo;
 import swzzmodeserver.workserver.pojo.swzzmode.ST_ASTRONOMICALTIDE_RPojo;
 
@@ -116,5 +118,27 @@ public class ES_TIDALFORECASTGCController {
     }
 
     //插值过程
+
+    // es_tidalforecastgc 与 es_tidalforecast 联查，关联字段 stcd，参数 stime/etime/stcd/type
+    @RequestMapping("/findJoinResult")
+    public ResultUtils findJoinResult(@RequestBody ES_TIDALFORECAST_JOINParam param) {
+        StopWatch watch = new StopWatch();
+        watch.start();
+        if (param == null || CommonUtills.isEmpty(FieldIsValid.getColumnName(param, ES_TIDALFORECAST_JOINParam.class))) {
+            watch.stop();
+            return new ResultUtils<>(null, "存在非法字符", false, -1, watch.getTime());
+        }
+        String stime = param.getStime();
+        String etime = param.getEtime();
+        String stcd = param.getStcd();
+        String type = param.getType();
+        List<ES_TIDALFORECAST_JOINPojo> list = data.selectJoinForecast(stcd, stime, etime, type);
+        watch.stop();
+        if (list.size() > 0) {
+            return new ResultUtils<>(list, "操作成功", true, list.size(), watch.getTime());
+        } else {
+            return new ResultUtils<>(list, "操作成功", false, list.size(), watch.getTime());
+        }
+    }
 
 }

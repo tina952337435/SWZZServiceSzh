@@ -74,11 +74,19 @@ public class SqkbServer {
     /**
      * 获取水情快报数据（供前端微调）
      */
-    public ResultUtils<SqkbReportPojo> getReportData(String stime, String etime) {
+    public ResultUtils<SqkbReportPojo> getReportData(String stime, String etime, String excludeStcds) {
         try {
             List<String> pidList = Arrays.asList("201901101419326076-1-1,201901101419326076-5".split(","));
             List<ST_STBPRP_B_QUPojo> quList = quData.queryList(null, null, null, pidList);
             List<String> stcdList = quList.stream().map(ST_STBPRP_B_QUPojo::getSTCD).collect(Collectors.toList());
+            // 排除不参与雨量统计的站点
+            if (excludeStcds != null && !excludeStcds.trim().isEmpty()) {
+                List<String> excludeList = Arrays.asList(excludeStcds.split(","));
+                stcdList.removeAll(excludeList);
+                if (stcdList.isEmpty()) {
+                    return new ResultUtils<>(null, "所有站点均被排除，请至少保留一个站点参与统计", false);
+                }
+            }
             // 1. 查询所有降雨数据
             List<ST_PPTN_RPojo> rainData = data.selectListByTime(stcdList, stime, etime, null);
             System.out.println("[快报调试] stime=" + stime + " etime=" + etime
@@ -709,7 +717,8 @@ public class SqkbServer {
                                 hourlyDataList.add(item);
                             }
                             return SqkbChartUtils.generateStationRainChart(hourlyDataList,
-                                    reportData.getMaxDrpStation(), chartSavePath, reportData.getStime(), reportData.getEtime());
+                                    reportData.getMaxDrpStation(), chartSavePath, reportData.getStime(),
+                                    reportData.getEtime());
                         }
                     }
 
@@ -1180,7 +1189,7 @@ public class SqkbServer {
             int countLightRain, int countMediumRain, int countHeavyRain,
             int countRainstorm, int countSevereRain, int countExtremeRain) {
         StringBuilder sb = new StringBuilder();
-        sb.append("全市累积降水量").append(df.format(avgDrp)).append("mm。");
+        sb.append("全市累计降水量").append(df.format(avgDrp)).append("mm。");
         sb.append("面雨量最大为").append(maxHnnm != null ? maxHnnm.getKey() : "")
                 .append(df.format(maxHnnm != null ? maxHnnm.getValue().doubleValue() : 0.0)).append("mm，");
         sb.append("最小为").append(minHnnm != null ? minHnnm.getKey() : "")
@@ -1493,7 +1502,7 @@ public class SqkbServer {
         }
 
         result.put("maxDrp", maxSum);
-        // 起点往前推一个 5 分钟间隔，还原真实降雨起始时间（首点时刻代表前5分钟的累积）
+        // 起点往前推一个 5 分钟间隔，还原真实降雨起始时间（首点时刻代表前5分钟的累计）
         long displayStart = times[maxLeft] - gridStep;
         result.put("timeRange", formatMax60TimeRange(displayStart, times[maxRight]));
 
@@ -1683,7 +1692,7 @@ public class SqkbServer {
             addChartImageToWord(document, barChartPath, "各区降水量对照", dateStr);
         }
 
-        addParagraph(document, String.format("一是，降水覆盖面广，西南部偏多。%s全市累积降水量%smm。面雨量最大为%s，最小为%s。",
+        addParagraph(document, String.format("一是，降水覆盖面广，西南部偏多。%s全市累计降水量%smm。面雨量最大为%s，最小为%s。",
                 timeRange, report.getAvgDrp(), report.getAreaRainMax(), report.getAreaRainMin()));
 
         // 分析第二点

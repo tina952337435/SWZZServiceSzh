@@ -151,4 +151,31 @@
             )
         </foreach>
     </insert>
+
+    <!-- es_tidalforecastgc 与 es_tidalforecast 联查，关联字段 stcd（时间以过程表 tm 为准） -->
+    <select id="selectJoinForecast" resultType="swzzmodeserver.workserver.pojo.swzzmode.ES_TIDALFORECAST_JOINPojo">
+        select
+            gc.TDZ  as gcz,
+            gc.STCD as stcd,
+            gc.TM   as tm,
+            f.TDZ   as tdz,
+            gc.STNM as stnm
+        from "es_tidalforecastgc" gc
+        left join "es_tidalforecast" f on gc.STCD = f.STCD and gc.TM = f.TM
+        <where>
+            <if test="stcd != null and stcd != ''">
+                and gc.STCD = #{stcd}
+            </if>
+            <if test="stime != null and stime != ''">
+                <![CDATA[ and gc.TM >= #{stime} ]]>
+            </if>
+            <if test="etime != null and etime != ''">
+                <![CDATA[ and gc.TM <= #{etime} ]]>
+            </if>
+            <if test="type != null and type != ''">
+                and gc.TYPE = #{type}
+            </if>
+        </where>
+        order by gc.TM asc
+    </select>
 </mapper>

@@ -23,6 +23,15 @@ public class DataTransformUtil {
     public GateWasData transformToGateR(List<ChuLaoBengZhaResponse.ResultItem> resultList, double Sfq) {
         new javalog().writelog("=== transformToGateR called, input size=" + resultList.size(), filePathName,
                 "SWZZServiceGate");
+        // 诊断：打印首条原始字段，确认接口返回的字段名/值
+        if (resultList != null && !resultList.isEmpty()) {
+            ChuLaoBengZhaResponse.ResultItem f = resultList.get(0);
+            new javalog().writelog(
+                    "=== 首条 STATIONID=" + f.getSTATIONID() + " DATETIME=" + f.getDATETIME() + " DOOR1=" + f.getDOOR1()
+                            + " DOOR2=" + f.getDOOR2() + " PUMP1=" + f.getPUMP1() + " PUMP2=" + f.getPUMP2()
+                            + " OUTWATER=" + f.getOUTWATER() + " INWATER=" + f.getINWATER(),
+                    filePathName, "SWZZServiceGate");
+        }
         List<ST_GATE_RPojo> saveList = new ArrayList<>();
         List<ST_WAS_RPojo> saveWasList = new ArrayList<>();
         for (ChuLaoBengZhaResponse.ResultItem item : resultList) {
@@ -116,6 +125,8 @@ public class DataTransformUtil {
             }
             
         }
+        new javalog().writelog("=== transformToGateR output: gate=" + saveList.size() + " was=" + saveWasList.size(),
+                filePathName, "SWZZServiceGate");
         GateWasData item = new GateWasData();
         item.setGateDate(saveList);
         item.setWasDate(saveWasList);

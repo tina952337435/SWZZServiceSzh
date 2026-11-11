@@ -1208,6 +1208,7 @@ public class ES_ZHANDIANDATAServiceImpl implements ES_ZHANDIANDATAService {
                         if (listFQT.size() > 0) {
                             zhanData = listFQT.get(0).getFA_NAME();
                         }
+                        zhanData = "防汛防台蓝色预警";// 台风期间临时处理一下
                         ES_ZHANDIANDATADto dto = new ES_ZHANDIANDATADto();
                         dto.setID(UUID.randomUUID().toString().replaceAll("-", "").substring(0, 16));
                         dto.setZHANID(m.getZHANID());
@@ -1241,7 +1242,7 @@ public class ES_ZHANDIANDATAServiceImpl implements ES_ZHANDIANDATAService {
                 stnm = gcdatatype;
                 new javalog().writelog("苏州河泵站采用放江量", filePathName, "SWZZServiceFangjiang");
                 // 放江量
-                List<ES_PUMP_RPojo> listPumpData = es_pump_rData.selectListNew(null, startdate, enddate);
+                List<ES_PUMP_RPojo> listPumpData = es_pump_rData.selectListNew(null, startdate, enddate, false);
                 System.err.println("放江量数据长度：" + listPumpData.size());
                 new javalog().writelog("放江量数据长度：" + listPumpData.size(), filePathName, "SWZZServiceFangjiang");
                 // 放江量
@@ -1933,14 +1934,17 @@ public class ES_ZHANDIANDATAServiceImpl implements ES_ZHANDIANDATAService {
         new javalog().writelog(areaName + "的listFangTemp长度：" + listFangTemp.size(),
                 filePathName, "mode");
         if (listFangTemp.size() > 0) {
-            List<ES_MODELFANGANPojo> listFangTempT = listFangTemp.stream()
-                    .filter(n -> n.getMAXDRP() != null && n.getMAXDRP().doubleValue() <= drp)
-                    .collect(Collectors.toList());
+            // 按降雨量匹配预案：取 MAXDRP >= drp 的预案里 MAXDRP 最小的一档
+            // （等价 C# 原逻辑 Where(DRP <= MAXDRP).OrderBy(MAXDRP).First()）
+            ES_MODELFANGANPojo matched = listFangTemp.stream()
+                    .filter(n -> n.getMAXDRP() != null && n.getMAXDRP().doubleValue() >= drp)
+                    .min(Comparator.comparingDouble(n -> n.getMAXDRP().doubleValue()))
+                    .orElse(null);
             planIndex = "4";
             ddfs = "日常调度";
-            if (listFangTempT.size() > 0) {
-                planIndex = listFangTempT.get(0).getTYPE();
-                ddfs = listFangTempT.get(0).getFA_NAME();
+            if (matched != null) {
+                planIndex = matched.getTYPE();
+                ddfs = matched.getFA_NAME();
             }
             ES_ZHANDIANDATA_YUANPojo yPojo = new ES_ZHANDIANDATA_YUANPojo();
             yPojo.setZHANID(areaName);
@@ -2673,7 +2677,7 @@ public class ES_ZHANDIANDATAServiceImpl implements ES_ZHANDIANDATAService {
 
         // 查询最新的放江量
         long t1 = System.currentTimeMillis();
-        List<ES_PUMP_RPojo> listPumpData = es_pump_rData.selectListNew(null, stime, etime);
+        List<ES_PUMP_RPojo> listPumpData = es_pump_rData.selectListNew(null, stime, etime, false);
         long t2 = System.currentTimeMillis();
         System.out.println("[SZHFJL] 1.查放江量 selectListNew 耗时=" + (t2 - t1) + "ms, 条数=" + listPumpData.size());
         if (listPumpData.size() == 0) {

@@ -3,6 +3,7 @@ package swzzmodeserver.workserver.data.swzzmode;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import swzzmodeserver.workserver.pojo.swzzflood.TB_TIDE_HIGHLOWPojo;
+import swzzmodeserver.workserver.pojo.swzzmode.ES_TIDALFORECAST_JOINPojo;
 import swzzmodeserver.workserver.pojo.swzzmode.ES_TIDALFORECASTGCPojo;
 
 import java.util.Date;
@@ -16,6 +17,11 @@ public interface ES_TIDALFORECASTGCData {
                                           @Param(value = "ybstime") String ybstime, @Param(value = "ybetime") String ybetime,
                                          @Param(value = "type")List<String> type,
                                          @Param(value = "startindex") Integer startindex,@Param(value = "pagesize") Integer pagesize);
+
+    List<ES_TIDALFORECAST_JOINPojo> selectJoinForecast(@Param(value = "stcd") String stcd,
+                                                       @Param(value = "stime") String stime,
+                                                       @Param(value = "etime") String etime,
+                                                       @Param(value = "type") String type);
 
     Integer insertALL(@Param(value = "objList") List<ES_TIDALFORECASTGCPojo> objList);
 

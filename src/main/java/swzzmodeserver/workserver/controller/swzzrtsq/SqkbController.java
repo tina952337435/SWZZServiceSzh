@@ -33,12 +33,13 @@ public class SqkbController {
 
         String stime = param.getStime();
         String etime = param.getEtime();
+        String excludeStcds = param.getExcludeStcds();
 
         if (stime == null || etime == null) {
             return new ResultUtils<>(null, "时间参数必传", false, 0, 0);
         }
 
-        ResultUtils<SqkbReportPojo> result = sqkbServer.getReportData(stime, etime);
+        ResultUtils<SqkbReportPojo> result = sqkbServer.getReportData(stime, etime, excludeStcds);
         watch.stop();
         result.setElapseTime(watch.getTime());
         return result;

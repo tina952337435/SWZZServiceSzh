@@ -86,4 +86,17 @@ public interface EmergencyResponseInfoData {
      */
     List<EmergencyResponseInfoPojo> selectLatestByDeptwx();
 
+    /**
+     * 按响应时间取应急响应记录（含 DEPTWX / SIGNAL_STAGE，供月报「预警情况」按市级+启动统计）。
+     * selectList 的 SELECT 列表里没有 DEPTWX，所以单独开一个方法，不动既有查询。
+     *
+     * @param stime 起始时间（含）
+     * @param etime 结束时间（含）
+     * @return 记录列表（ID/时间/阶段/级别/区域，其余字段为空）
+     */
+    List<EmergencyResponseInfoPojo> selectStageByTime(
+            @Param(value = "stime") String stime,
+            @Param(value = "etime") String etime
+    );
+
 }

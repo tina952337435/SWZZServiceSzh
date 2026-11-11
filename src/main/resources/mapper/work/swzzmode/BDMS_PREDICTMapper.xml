@@ -43,6 +43,20 @@
         </if>
     </select>
 
+    <!-- 包含指定站点、指定数据类型的最新一次方案：按各方案的预报起点取最新 -->
+    <select id="selectLatestPlan" resultType="java.lang.String">
+        select PLAN_N from BDMS_PREDICT
+        where DATA_TYPE = #{dataType}
+          and STCD in
+          <foreach collection="stcdlist" open="(" close=")" item="stcd" separator=",">
+              #{stcd,jdbcType=VARCHAR}
+          </foreach>
+        group by PLAN_N
+        <!-- 同一预报起点可能有多个方案，再按方案号倒序保证取到最新生成的那个 -->
+        order by min(YMDHM) desc, PLAN_N desc
+        fetch first 1 rows only
+    </select>
+
     <select id="selectCount" resultType="integer">
         SELECT count(1) FROM BDMS_PREDICT
         <where>

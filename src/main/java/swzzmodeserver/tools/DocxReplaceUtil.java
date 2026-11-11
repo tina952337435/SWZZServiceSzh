@@ -1,12 +1,28 @@
 package swzzmodeserver.tools;
 
 import org.apache.poi.xwpf.usermodel.*;
+import org.apache.xmlbeans.XmlCursor;
+import org.apache.xmlbeans.XmlObject;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTFonts;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTHdrFtr;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTOnOff;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTPPr;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTR;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTRPr;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.STOnOff;
 
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
+
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -21,6 +37,9 @@ public class DocxReplaceUtil {
 
     /** 占位符正则：匹配 $xxx$ 格式 */
     private static final Pattern PLACEHOLDER_PATTERN = Pattern.compile("\\$([^$]+)\\$");
+
+    /** wordprocessingml 主命名空间 */
+    private static final String W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
     /**
      * 替换文档中的所有文本占位符
@@ -308,6 +327,193 @@ public class DocxReplaceUtil {
                 }
             }
         }
+    }
+
+    /**
+     * 关闭 Word「自动调整中文与西文/数字之间的间距」（段落属性 autoSpaceDE / autoSpaceDN）。
+     *
+     * <p>Word 里这个间距很窄，看着正常；但 Aspose.Words（{@code PdfUtil.doc2pdf}）转 PDF 时按该项
+     * 插入的间距明显更宽，于是 PDF 里每个数字/英文前后都多出一个空格（如「降水量 61.3mm」）。
+     * 生成的 docx 本身是连续的（「降水量61.3mm」），所以只在 PDF 里看得出来。
+     * 这里给每个段落显式写 autoSpaceDE/DN=0，Word 与 PDF 就一致了。
+     */
+    public static void disableAsianAutoSpace(XWPFDocument doc) {
+        for (XWPFParagraph p : doc.getParagraphs()) {
+            disableAsianAutoSpace(p);
+        }
+        for (XWPFTable table : doc.getTables()) {
+            for (XWPFTableRow row : table.getRows()) {
+                for (XWPFTableCell cell : row.getTableCells()) {
+                    for (XWPFParagraph p : cell.getParagraphs()) {
+                        disableAsianAutoSpace(p);
+                    }
+                }
+            }
+        }
+        for (XWPFHeader header : doc.getHeaderList()) {
+            for (XWPFParagraph p : header.getParagraphs()) {
+                disableAsianAutoSpace(p);
+            }
+        }
+        for (XWPFFooter footer : doc.getFooterList()) {
+            for (XWPFParagraph p : footer.getParagraphs()) {
+                disableAsianAutoSpace(p);
+            }
+        }
+    }
+
+    /**
+     * 给页眉/页脚里的所有文字显式指定字体。
+     *
+     * <p>页脚的页码段落来自模板的 footer 样式，该样式用的是「主题字体」（asciiTheme=minorHAnsi，
+     * 主题里是 Calibri），run 上没有写死字体名。Aspose 转 PDF 时按主题字体去取 Calibri，生成的
+     * 嵌入子集里只有字形 'A'、没有 '1'，页码字符被映射到 .notdef，WPS / 浏览器里就显示成一个
+     * 方框或问号（内容能选中复制，看着却是乱码）。正文数字没这问题，因为正文 run 写死了中文字体。
+     * 这里把页眉页脚的字体也写死成中文字体，页码就和正文一起用同一套字体数据。
+     */
+    public static void forceHeaderFooterFont(XWPFDocument doc, String family) {
+        for (XWPFHeader header : doc.getHeaderList()) {
+            forceRunFont(header._getHdrFtr(), family);
+        }
+        for (XWPFFooter footer : doc.getFooterList()) {
+            forceRunFont(footer._getHdrFtr(), family);
+        }
+    }
+
+    /**
+     * 页码段落包在 w:sdt（内容控件）里，POI 的 getParagraphs() 取不到 sdt 内部的段落，
+     * 所以这里直接在 XML 层用 XPath 找所有 w:r 逐个写 rFonts。
+     */
+    private static void forceRunFont(CTHdrFtr hdr, String family) {
+        XmlCursor cursor = hdr.newCursor();
+        try {
+            cursor.selectPath("declare namespace w='" + W_NS + "' .//w:r");
+            while (cursor.toNextSelection()) {
+                XmlObject obj = cursor.getObject();
+                if (!(obj instanceof CTR)) {
+                    continue;
+                }
+                CTR ctr = (CTR) obj;
+                CTRPr rPr = ctr.isSetRPr() ? ctr.getRPr() : ctr.addNewRPr();
+                CTFonts fonts = rPr.isSetRFonts() ? rPr.getRFonts() : rPr.addNewRFonts();
+                fonts.setAscii(family);
+                fonts.setHAnsi(family);
+                fonts.setEastAsia(family);
+                fonts.setCs(family);
+            }
+        } finally {
+            cursor.dispose();
+        }
+    }
+
+    private static void disableAsianAutoSpace(XWPFParagraph p) {
+        CTPPr pPr = p.getCTP().getPPr();
+        if (pPr == null) {
+            pPr = p.getCTP().addNewPPr();
+        }
+        CTOnOff de = pPr.isSetAutoSpaceDE() ? pPr.getAutoSpaceDE() : pPr.addNewAutoSpaceDE();
+        de.setVal(STOnOff.X_0);
+        CTOnOff dn = pPr.isSetAutoSpaceDN() ? pPr.getAutoSpaceDN() : pPr.addNewAutoSpaceDN();
+        dn.setVal(STOnOff.X_0);
+    }
+
+    /** 修订整段丢弃：w:ins（校对批语）/ w:del / w:moveFrom / w:moveTo */
+    private static final Pattern P_REVISION_BLOCK = Pattern.compile(
+            "<w:(?:ins|del|moveFrom|moveTo)\\b[^>]*>.*?</w:(?:ins|del|moveFrom|moveTo)>",
+            Pattern.DOTALL);
+
+    /** 格式修订记录（成对写法）：<w:rPrChange ...>...</w:rPrChange> 等 */
+    private static final Pattern P_CHANGE_BLOCK = Pattern.compile(
+            "<w:(rPrChange|pPrChange|sectPrChange|tblPrChange|tblPrExChange|tblGridChange"
+                    + "|tcPrChange|trPrChange|numberingChange)\\b[^>]*>.*?</w:\\1>",
+            Pattern.DOTALL);
+
+    /** 格式修订记录（自闭合写法）与批注锚点 */
+    private static final Pattern P_CHANGE_SELF_CLOSING = Pattern.compile(
+            "<w:(?:rPrChange|pPrChange|sectPrChange|tblPrChange|tblPrExChange|tblGridChange"
+                    + "|tcPrChange|trPrChange|numberingChange|commentRangeStart|commentRangeEnd"
+                    + "|commentReference)\\b[^>]*/>");
+
+    /**
+     * 去掉模板里的修订痕迹与批注锚点，返回一个干净模板文件。
+     *
+     * <p>客户给的原稿常带修订（模板 settings.xml 里 {@code w:trackRevisions=1} 时，谁打开改一笔都
+     * 会记成修订）。这些 {@code w:ins}/{@code w:del} 会把一段文字拆成多个 run，占位符匹配不上，
+     * 出报还会带着修订标记。这里统一丢弃：{@code w:ins} 连同内容一起删（模板里的插入通常是校对
+     * 人写的批语），{@code w:del} 同样删（等于接受删除），其余 {@code *Change} 只删记录、保留当前值。
+     *
+     * <p>不直接改已加载的 {@link XWPFDocument}：在 DOM 层删节点会让 POI 缓存的 run 变成孤儿，后面
+     * {@code getText()} 抛 {@code XmlValueDisconnectedException}。所以这里在 zip/XML 文本层处理，
+     * 在 {@code new XWPFDocument(...)} 之前调用。
+     *
+     * @param template 模板文件
+     * @return 原文件（无修订时）或清理后的临时文件（{@code deleteOnExit}）
+     */
+    public static File stripTrackedChanges(File template) throws IOException {
+        if (template == null || !template.isFile()) {
+            return template;
+        }
+        Map<String, byte[]> cleanedParts = new LinkedHashMap<>();
+        try (ZipFile zip = new ZipFile(template)) {
+            Enumeration<? extends ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                if (!isXmlPart(entry.getName())) {
+                    continue;
+                }
+                String xml = new String(readAll(zip.getInputStream(entry)), StandardCharsets.UTF_8);
+                String cleaned = stripRevisions(xml);
+                if (!cleaned.equals(xml)) {
+                    cleanedParts.put(entry.getName(), cleaned.getBytes(StandardCharsets.UTF_8));
+                }
+            }
+        }
+        if (cleanedParts.isEmpty()) {
+            return template;
+        }
+
+        File cleanedFile = File.createTempFile("tpl-clean-", ".docx");
+        cleanedFile.deleteOnExit();
+        try (ZipFile zip = new ZipFile(template);
+             ZipOutputStream out = new ZipOutputStream(new FileOutputStream(cleanedFile))) {
+            Enumeration<? extends ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                byte[] data = cleanedParts.containsKey(entry.getName())
+                        ? cleanedParts.get(entry.getName())
+                        : readAll(zip.getInputStream(entry));
+                ZipEntry target = new ZipEntry(entry.getName());
+                target.setTime(entry.getTime());
+                out.putNextEntry(target);
+                out.write(data);
+                out.closeEntry();
+            }
+        }
+        return cleanedFile;
+    }
+
+    /** 对一段 OOXML 文本做修订清理 */
+    private static String stripRevisions(String xml) {
+        String out = P_REVISION_BLOCK.matcher(xml).replaceAll("");
+        out = P_CHANGE_BLOCK.matcher(out).replaceAll("");
+        out = P_CHANGE_SELF_CLOSING.matcher(out).replaceAll("");
+        return out;
+    }
+
+    /** 只处理 word/ 下的 xml 正文（document.xml / header*.xml / footer*.xml 等） */
+    private static boolean isXmlPart(String name) {
+        return name.startsWith("word/") && name.endsWith(".xml");
+    }
+
+    private static byte[] readAll(java.io.InputStream in) throws IOException {
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            bos.write(buf, 0, n);
+        }
+        in.close();
+        return bos.toByteArray();
     }
 
     /**

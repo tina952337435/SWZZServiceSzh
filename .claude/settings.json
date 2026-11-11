@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(mvn -o -q -Dtest=SyncDataYJXYTest test)",
+      "Bash(mvn -o -q dependency:list)",
+      "Bash(cd \"d:/项目/上海水文/苏州河/Web/SWZZServiceSzh\" && echo \"=== 日志目录 ===\" && ls -lat \"D:/work/UploadDoc/logs/\" 2>/dev/null | head -10 && echo \"\" && echo \"=== 最近日志里关于响应/报错的内容 ===\" && grep -rhiE \"响应|V_SJYJXY|V_QJYJXY|表或视图|不存在|报错\" \"D:/work/UploadDoc/logs/\" 2>/dev/null | tail -30)",
+      "Read(//d/work/UploadDoc/logs/**)",
+      "Bash(mvn -v)",
+      "Bash(mvn clean *)",
+      "Bash(tasklist)",
+      "Bash(powershell -NoProfile -Command 'Get-CimInstance Win32_Process -Filter \"name='\\\\''java.exe'\\\\''\" | Select-Object ProcessId, @{n='\\\\''CmdLine'\\\\'';e={$_.CommandLine.Substring\\(0,[Math]::Min\\(220,$_.CommandLine.Length\\)\\)}} | Format-List')"
+    ]
+  },
+  "cleanupPeriodDays": 36500
+}

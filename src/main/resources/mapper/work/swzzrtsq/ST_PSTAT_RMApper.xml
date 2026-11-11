@@ -363,6 +363,33 @@
         </trim>
     </insert>
 
+    <!--    各站最大日雨量（STTDRCD='1'）及发生时间，按最大雨量降序 -->
+    <select id="selectMaxAccpDay" resultType="swzzmodeserver.workserver.pojo.swzzrtsq.ST_PSTAT_RPojo">
+        select STCD, ACCP, IDTM from (
+            select STCD,
+                   ACCP,
+                   CONVERT(varchar(19), DATEADD(HOUR, -24, IDTM), 120) as IDTM,
+                   ROW_NUMBER() OVER(PARTITION BY STCD ORDER BY ACCP DESC, IDTM DESC) as rn
+            from ST_PSTAT_R
+            <where>
+                and STTDRCD = '1'
+                <if test="stime != null and stime != ''">
+                    <![CDATA[ and DATEADD(HOUR, -24, IDTM) >= #{stime} ]]>
+                </if>
+                <if test="etime != null and etime != ''">
+                    <![CDATA[ and DATEADD(HOUR, -24, IDTM) <= #{etime} ]]>
+                </if>
+                <if test="stcdList != null and stcdList.size() > 0">
+                    and STCD in
+                    <foreach collection="stcdList" open="(" close=")" item="stcd" separator=",">
+                        #{stcd}
+                    </foreach>
+                </if>
+            </where>
+        ) t where rn = 1
+        order by ACCP desc
+    </select>
+
     <!-- 批量 MERGE：原子 upsert，存在则覆盖、不存在则插入，基于联合主键 (STCD, IDTM, STTDRCD) -->
     <insert id="upsertAll" parameterType="swzzmodeserver.workserver.pojo.swzzrtsq.ST_PSTAT_RPojo">
         MERGE INTO ST_PSTAT_R t

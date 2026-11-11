@@ -2,6 +2,12 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
 <mapper namespace="swzzmodeserver.workserver.data.zongzhan.ZongzhanYjxyData">
 
+    <!--
+      视图所在模式：第三方把视图建在 SWYWSK 模式（见 doc/市、区当前视图.sql），
+      连接账号 ZONGZHAN_GAOQI 无同义词，必须带 SWYWSK. 前缀。
+      本地测试时若视图建在别的模式（如 SWZZ_DATA），需临时去掉前缀。
+    -->
+
     <!-- 市级当前防汛响应视图 -->
     <select id="selectSJYJXYCurrent" resultType="java.util.LinkedHashMap">
         SELECT ID,

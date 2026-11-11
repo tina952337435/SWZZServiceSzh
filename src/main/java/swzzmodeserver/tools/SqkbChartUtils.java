@@ -56,7 +56,8 @@ public class SqkbChartUtils {
             java.net.URL fontsUrl = SqkbChartUtils.class.getClassLoader().getResource("fonts");
             if (fontsUrl != null) {
                 java.io.File fontsDir = new java.io.File(fontsUrl.getPath());
-                for (java.io.File f : fontsDir.listFiles()) {
+                java.io.File[] fontFiles = fontsDir.listFiles();
+                for (java.io.File f : fontFiles == null ? new java.io.File[0] : fontFiles) {
                     if (f.getName().endsWith(".ttf") || f.getName().endsWith(".ttc")) {
                         java.awt.Font font = java.awt.Font.createFont(java.awt.Font.TRUETYPE_FONT, f);
                         java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(font);
@@ -215,38 +216,49 @@ public class SqkbChartUtils {
             ChartFactory.setChartTheme(theme);
 
             // 2. 准备数据
-            String[] timeLabels = new String[hourlyData.size()];
-            double[] rainValues = new double[hourlyData.size()];
-            // 记录每个小时数字已出现的次数，用于给跨天的同小时标签追加零宽字符，保证 columnKey 唯一
-            Map<String, Integer> hourCount = new HashMap<>();
+            int n = hourlyData.size();
+            String[] timeLabels = new String[n];
+            double[] rainValues = new double[n];
 
-            for (int i = 0; i < hourlyData.size(); i++) {
+            // 自适应X轴标签抽稀：数据点较多时按间隔显示标签，避免标签密集重叠看不清
+            final int labelInterval = (n > 24) ? (int) Math.ceil(n / 18.0) : 1;
+            // 记录上一个已显示标签的日期，用于跨天时显示日期
+            String lastShownDay = null;
+
+            for (int i = 0; i < n; i++) {
                 Map<String, Object> record = hourlyData.get(i);
                 double drp = record.get("drp") != null ? ((Number) record.get("drp")).doubleValue() : 0;
                 rainValues[i] = drp;
 
+                if (i % labelInterval != 0) {
+                    timeLabels[i] = ""; // 抽掉的位置显示空标签
+                    continue;
+                }
                 String tm = record.get("tm") != null ? record.get("tm").toString() : "";
                 String day = tm.substring(8, 10);
                 String hour = tm.substring(11, 13);
-                if (i == 0 || "00".equals(hour)) {
-                    // 第一个点和换天（00时）显示日期+小时
+                if (i == 0 || !day.equals(lastShownDay)) {
+                    // 首点或跨天：显示日期+小时
                     timeLabels[i] = day + "日\n" + hour + "时";
+                    lastShownDay = day;
                 } else {
-                    // 只显示小时数字，跨天同小时用零宽字符区分（显示上仍是"08"）
-                    int cnt = hourCount.getOrDefault(hour, 0);
-                    StringBuilder label = new StringBuilder(hour);
-                    for (int c = 0; c < cnt; c++) {
-                        label.append("​");
-                    }
-                    timeLabels[i] = label.toString();
-                    hourCount.put(hour, cnt + 1);
+                    // 同一天内只显示小时数字
+                    timeLabels[i] = hour;
                 }
             }
 
-            // 3. 创建数据集
+            // 峰值所在的柱子始终标注数值，避免抽稀后最大雨量小时看不到数字
+            final int maxIndex;
+            int tmpMax = 0;
+            for (int i = 1; i < n; i++) {
+                if (rainValues[i] > rainValues[tmpMax]) tmpMax = i;
+            }
+            maxIndex = tmpMax;
+
+            // 3. 创建数据集（用 CategoryLabelKey 保证 columnKey 唯一，同时控制坐标轴显示文本）
             DefaultCategoryDataset dataset = new DefaultCategoryDataset();
-            for (int i = 0; i < hourlyData.size(); i++) {
-                dataset.addValue(rainValues[i], "", timeLabels[i]);
+            for (int i = 0; i < n; i++) {
+                dataset.addValue(rainValues[i], "", new CategoryLabelKey(timeLabels[i], i));
             }
 
             // 4. 构建标题
@@ -288,6 +300,8 @@ public class SqkbChartUtils {
                 public String generateLabel(CategoryDataset dataset, int row, int column) {
                     Number v = dataset.getValue(row, column);
                     if (v != null && v.doubleValue() <= 0) return "";
+                    // 与X轴抽稀保持一致：密集时仅显示部分柱子数值，避免数字重叠；峰值始终标注
+                    if (column % labelInterval != 0 && column != maxIndex) return "";
                     return super.generateLabel(dataset, row, column);
                 }
             });
@@ -323,7 +337,7 @@ public class SqkbChartUtils {
             xAxis.setTickMarkPaint(Color.BLACK);
             xAxis.setCategoryLabelPositions(CategoryLabelPositions.STANDARD);
             xAxis.setMaximumCategoryLabelLines(2);
-            xAxis.setMaximumCategoryLabelWidthRatio(3.0f);
+            xAxis.setMaximumCategoryLabelWidthRatio(Math.max(3.0f, n * 0.06f)); // 按数据量放宽标签宽度限制，避免日期标签被截断成省略号
             xAxis.setLowerMargin(0.04);
             xAxis.setUpperMargin(0.02);
 
@@ -344,6 +358,42 @@ public class SqkbChartUtils {
         } catch (Exception e) {
             e.printStackTrace();
             return null;
+        }
+    }
+
+    /**
+     * 分类轴标签键：类别数据集要求 columnKey 唯一，但坐标轴显示的是 columnKey.toString()。
+     * 用它代替"用空格/零宽字符凑长度"的老做法——空文本标签不会显示，也不会被截断成省略号"…"。
+     */
+    private static final class CategoryLabelKey implements Comparable<CategoryLabelKey> {
+        private final String text;
+        private final int index;
+
+        private CategoryLabelKey(String text, int index) {
+            this.text = text == null ? "" : text;
+            this.index = index;
+        }
+
+        @Override
+        public String toString() {
+            return text;
+        }
+
+        @Override
+        public int compareTo(CategoryLabelKey o) {
+            return Integer.compare(this.index, o.index);
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof CategoryLabelKey)) return false;
+            return this.index == ((CategoryLabelKey) o).index;
+        }
+
+        @Override
+        public int hashCode() {
+            return index;
         }
     }
 
@@ -569,6 +619,192 @@ public class SqkbChartUtils {
             e.printStackTrace();
             return null;
         }
+    }
+
+    /**
+     * 生成「雨量与多年同期对比图」：分类为 6月/7月/8月/9月/汛期，两组柱子（当年 / 常年均值）。
+     *
+     * @param currentMap   当年值，key 为 "6月"/"7月"/"8月"/"9月"/"汛期"
+     * @param changNianMap 常年均值，key 同上（缺省则该柱为 0）
+     * @param seriesName   当年系列名，一般传 "2026年"
+     * @param saveDir      保存目录
+     * @return 图片绝对路径
+     */
+    public static String generateRainCompareChart(Map<String, Double> currentMap,
+            Map<String, Double> changNianMap, String seriesName, String saveDir) {
+        try {
+            StandardChartTheme theme = new StandardChartTheme("CN");
+            theme.setExtraLargeFont(new Font("宋体", Font.BOLD, 16));
+            theme.setLargeFont(new Font("宋体", Font.BOLD, 13));
+            theme.setRegularFont(new Font("宋体", Font.PLAIN, 13));
+            ChartFactory.setChartTheme(theme);
+
+            String[] cats = { "6月", "7月", "8月", "9月", "汛期" };
+            DefaultCategoryDataset dataset = new DefaultCategoryDataset();
+            for (String c : cats) {
+                dataset.addValue(valOrZero(currentMap, c), seriesName, c);
+            }
+            for (String c : cats) {
+                dataset.addValue(valOrZero(changNianMap, c), "常年均值", c);
+            }
+
+            JFreeChart chart = ChartFactory.createBarChart(
+                    "", "", "雨量/mm", dataset,
+                    PlotOrientation.VERTICAL, true, false, false);
+
+            CategoryPlot plot = chart.getCategoryPlot();
+            chart.setBackgroundPaint(Color.WHITE);
+            plot.setBackgroundPaint(Color.WHITE);
+            plot.setOutlineVisible(false);
+            plot.setRangeGridlinesVisible(true);
+            plot.setRangeGridlinePaint(new Color(192, 192, 192));
+            plot.setDomainGridlinesVisible(false);
+
+            BarRenderer renderer = (BarRenderer) plot.getRenderer();
+            renderer.setSeriesPaint(0, new Color(0x44, 0x72, 0xC4)); // 当年：蓝
+            renderer.setSeriesPaint(1, new Color(0xED, 0x7D, 0x31)); // 常年：橙
+            renderer.setDrawBarOutline(false);
+            renderer.setShadowVisible(false);
+            renderer.setBarPainter(new StandardBarPainter());
+            renderer.setDefaultItemLabelsVisible(false);
+            renderer.setMaximumBarWidth(0.16);
+
+            NumberAxis rangeAxis = (NumberAxis) plot.getRangeAxis();
+            rangeAxis.setLowerBound(0);
+            rangeAxis.setTickLabelFont(new Font("宋体", Font.PLAIN, 14));
+            rangeAxis.setLabelFont(new Font("宋体", Font.PLAIN, 14));
+            rangeAxis.setLabelAngle(0);
+            double maxVal = 0;
+            for (int r = 0; r < dataset.getRowCount(); r++) {
+                for (int c = 0; c < dataset.getColumnCount(); c++) {
+                    Number n = dataset.getValue(r, c);
+                    if (n != null) {
+                        maxVal = Math.max(maxVal, n.doubleValue());
+                    }
+                }
+            }
+            double step = maxVal > 400 ? 200.0 : 100.0;
+            rangeAxis.setTickUnit(new NumberTickUnit(step));
+            rangeAxis.setNumberFormatOverride(new java.text.DecimalFormat("0")); // 1000 不显示成千分位
+            rangeAxis.setUpperBound(maxVal <= 0 ? 100.0 : Math.ceil(maxVal / step) * step);
+
+            CategoryAxis domainAxis = plot.getDomainAxis();
+            domainAxis.setCategoryLabelPositions(CategoryLabelPositions.STANDARD);
+            domainAxis.setTickLabelFont(new Font("宋体", Font.PLAIN, 14));
+            domainAxis.setAxisLinePaint(Color.BLACK);
+            domainAxis.setTickMarkPaint(Color.BLACK);
+
+            BufferedImage image = chart.createBufferedImage(1000, 520);
+            String fileName = "season_rain_compare_" + System.currentTimeMillis() + ".png";
+            File file = new File(saveDir, fileName);
+            if (!file.getParentFile().exists()) {
+                file.getParentFile().mkdirs();
+            }
+            ImageIO.write(image, "png", file);
+            return file.getAbsolutePath();
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    /**
+     * 汛期流量对比图（图3-1）：8 个代表站 × 6/7/8/9 月及汛期，分组柱状图。
+     *
+     * @param stationMonthMap 站名 -> ("6月"/"7月"/"8月"/"9月"/"汛期" -> 平均流量)
+     */
+    public static String generateFlowCompareChart(Map<String, Map<String, Double>> stationMonthMap,
+            String saveDir) {
+        try {
+            if (stationMonthMap == null || stationMonthMap.isEmpty()) {
+                return null;
+            }
+            StandardChartTheme theme = new StandardChartTheme("CN");
+            theme.setExtraLargeFont(new Font("宋体", Font.BOLD, 16));
+            theme.setLargeFont(new Font("宋体", Font.BOLD, 13));
+            theme.setRegularFont(new Font("宋体", Font.PLAIN, 13));
+            ChartFactory.setChartTheme(theme);
+
+            String[] cats = { "6月", "7月", "8月", "9月", "汛期" };
+            DefaultCategoryDataset dataset = new DefaultCategoryDataset();
+            for (Map.Entry<String, Map<String, Double>> e : stationMonthMap.entrySet()) {
+                for (String c : cats) {
+                    dataset.addValue(valOrZero(e.getValue(), c), e.getKey(), c);
+                }
+            }
+
+            JFreeChart chart = ChartFactory.createBarChart(
+                    "", "", "流量(m³/s)", dataset,
+                    PlotOrientation.VERTICAL, true, false, false);
+
+            CategoryPlot plot = chart.getCategoryPlot();
+            chart.setBackgroundPaint(Color.WHITE);
+            plot.setBackgroundPaint(Color.WHITE);
+            plot.setOutlineVisible(false);
+            plot.setRangeGridlinesVisible(true);
+            plot.setRangeGridlinePaint(new Color(192, 192, 192));
+            plot.setDomainGridlinesVisible(false);
+
+            // 与客户成品一致的 8 色柱
+            Color[] colors = {
+                    new Color(0x44, 0x72, 0xC4), new Color(0xC0, 0x50, 0x4D),
+                    new Color(0x9B, 0xBB, 0x59), new Color(0x80, 0x64, 0xA2),
+                    new Color(0x4B, 0xAC, 0xC6), new Color(0xF7, 0x96, 0x46),
+                    new Color(0x1F, 0x49, 0x7D), new Color(0x77, 0x2C, 0x2A) };
+            BarRenderer renderer = (BarRenderer) plot.getRenderer();
+            for (int i = 0; i < dataset.getRowCount(); i++) {
+                renderer.setSeriesPaint(i, colors[i % colors.length]);
+            }
+            renderer.setDrawBarOutline(false);
+            renderer.setShadowVisible(false);
+            renderer.setBarPainter(new StandardBarPainter());
+            renderer.setDefaultItemLabelsVisible(false);
+            renderer.setMaximumBarWidth(0.09);
+
+            NumberAxis rangeAxis = (NumberAxis) plot.getRangeAxis();
+            rangeAxis.setLowerBound(0);
+            rangeAxis.setTickLabelFont(new Font("宋体", Font.PLAIN, 14));
+            rangeAxis.setLabelFont(new Font("宋体", Font.PLAIN, 14));
+            double maxVal = 0;
+            for (int r = 0; r < dataset.getRowCount(); r++) {
+                for (int c = 0; c < dataset.getColumnCount(); c++) {
+                    Number n = dataset.getValue(r, c);
+                    if (n != null) {
+                        maxVal = Math.max(maxVal, n.doubleValue());
+                    }
+                }
+            }
+            double step = 100.0;
+            rangeAxis.setTickUnit(new NumberTickUnit(step));
+            rangeAxis.setNumberFormatOverride(new java.text.DecimalFormat("0"));
+            rangeAxis.setUpperBound(maxVal <= 0 ? 100.0 : Math.ceil(maxVal / step) * step);
+
+            CategoryAxis domainAxis = plot.getDomainAxis();
+            domainAxis.setCategoryLabelPositions(CategoryLabelPositions.STANDARD);
+            domainAxis.setTickLabelFont(new Font("宋体", Font.PLAIN, 14));
+            domainAxis.setAxisLinePaint(Color.BLACK);
+            domainAxis.setTickMarkPaint(Color.BLACK);
+
+            BufferedImage image = chart.createBufferedImage(1100, 560);
+            String fileName = "season_flow_compare_" + System.currentTimeMillis() + ".png";
+            File file = new File(saveDir, fileName);
+            if (!file.getParentFile().exists()) {
+                file.getParentFile().mkdirs();
+            }
+            ImageIO.write(image, "png", file);
+            return file.getAbsolutePath();
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    private static double valOrZero(Map<String, Double> map, String key) {
+        if (map == null) {
+            return 0.0;
+        }
+        Double v = map.get(key);
+        return v != null ? v : 0.0;
     }
 
     /**

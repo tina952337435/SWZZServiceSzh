@@ -12,6 +12,9 @@ public interface ST_RAINYDAY_RData {
 
     List<ST_RAINYDAY_RPojo> selectList(@Param(value = "key") String key);
 
+    /** 查指定月份、指定起始年份之后的多年雨日记录（多年平均面雨量用） */
+    List<ST_RAINYDAY_RPojo> selectByMonthYear(@Param(value = "month") Integer month, @Param(value = "year") Integer year);
+
     ST_RAINYDAY_RPojo selectOne(@Param(value = "STCD") String STCD, @Param(value = "TM") String TM);
 
     Integer insertOne(ST_RAINYDAY_RPojo pojo);

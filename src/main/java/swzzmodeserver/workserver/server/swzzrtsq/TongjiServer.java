@@ -10,9 +10,13 @@ import swzzmodeserver.workserver.data.swzzrtsq.RTSQST_TIDE_RData;
 import swzzmodeserver.workserver.data.swzzrtsq.ST_PSTAT_RData;
 import swzzmodeserver.workserver.data.swzzrtsq.ST_RVEVS_RData;
 import swzzmodeserver.workserver.data.swzzrtsq.ST_RVAV_RData;
+import swzzmodeserver.workserver.data.swzzrtsq.ST_PSTAT_R_HData;
+import swzzmodeserver.workserver.data.swzzrtsq.ST_RVEVS_R_HData;
+import swzzmodeserver.workserver.data.swzzrtsq.ST_RVAV_R_HData;
 import swzzmodeserver.workserver.data.wds.DaydbData;
 import swzzmodeserver.workserver.data.wds.MonthdbData;
 import swzzmodeserver.workserver.data.wds.YeardbData;
+import swzzmodeserver.workserver.data.wds.HourdbData;
 import swzzmodeserver.workserver.pojo.swzzrtsq.ST_PSTAT_RPojo;
 import swzzmodeserver.workserver.pojo.swzzrtsq.ST_RVEVS_RPojo;
 import swzzmodeserver.workserver.pojo.swzzrtsq.ST_RVAV_RPojo;
@@ -45,6 +49,8 @@ public class TongjiServer {
     private MonthdbData monthdbData;
     @Autowired
     private YeardbData yeardbData;
+    @Autowired
+    private HourdbData hourdbData;
 
     @Autowired
     private RTSQST_STBPRP_B_STCDData stbprpBStcdData;
@@ -56,6 +62,12 @@ public class TongjiServer {
     @Autowired
     private ST_RVAV_RData stRvavRData;
     @Autowired
+    private ST_PSTAT_R_HData stPstatRHData;
+    @Autowired
+    private ST_RVEVS_R_HData stRvevsRHData;
+    @Autowired
+    private ST_RVAV_R_HData stRvavRHData;
+    @Autowired
     private RTSQST_TIDE_RData rtsqstTideRData;
 
     @Value("${file.path.templatefilepath}")
@@ -65,6 +77,8 @@ public class TongjiServer {
     private static final String STTDRCD_DAY = "1";
     private static final String STTDRCD_MONTH = "5";
     private static final String STTDRCD_YEAR = "6";
+    // 小时（落独立 _H 表，STTDRCD 仅内部标记用，不落库）
+    private static final String STTDRCD_HOUR = "H";
 
     // 分批写入大小
     private static final int BATCH_SIZE = 500;
@@ -221,10 +235,11 @@ public class TongjiServer {
                 + "，过滤异常值 " + filteredCount,
                 filePathName, "SWZZServiceTJ");
 
-        // 4. 分批幂等 upsert
-        int pptnAffected = batchUpsertPptn(pptnList);
-        int extAffected = batchUpsertTideExt(evsList);
-        int avgAffected = batchUpsertTideAvg(avList);
+        // 4. 分批幂等 upsert（小时周期落到独立 _H 表）
+        boolean isHour = "HOUR".equals(period);
+        int pptnAffected = isHour ? batchUpsertPptnHour(pptnList) : batchUpsertPptn(pptnList);
+        int extAffected = isHour ? batchUpsertTideExtHour(evsList) : batchUpsertTideExt(evsList);
+        int avgAffected = isHour ? batchUpsertTideAvgHour(avList) : batchUpsertTideAvg(avList);
         int affectedCount = pptnAffected + extAffected + avgAffected;
 
         // 5. 日周期同步潮位后，计算高低潮标记（高高潮/低高潮/高低潮/低低潮）
@@ -281,6 +296,8 @@ public class TongjiServer {
                 return monthdbData.selectList(senidList, stime, etime);
             case "YEAR":
                 return yeardbData.selectList(senidList, stime, etime);
+            case "HOUR":
+                return hourdbData.selectList(senidList, stime, etime);
             case "DAY":
             default:
                 return daydbData.selectList(senidList, stime, etime);
@@ -293,6 +310,9 @@ public class TongjiServer {
         }
         if ("YEAR".equals(period)) {
             return STTDRCD_YEAR;
+        }
+        if ("HOUR".equals(period)) {
+            return STTDRCD_HOUR;
         }
         return STTDRCD_DAY;
     }
@@ -324,10 +344,40 @@ public class TongjiServer {
         return total;
     }
 
+    private int batchUpsertPptnHour(List<ST_PSTAT_RPojo> list) {
+        int total = 0;
+        for (int i = 0; i < list.size(); i += BATCH_SIZE) {
+            int end = Math.min(i + BATCH_SIZE, list.size());
+            total += stPstatRHData.upsertAll(list.subList(i, end));
+        }
+        return total;
+    }
+
+    private int batchUpsertTideExtHour(List<ST_RVEVS_RPojo> list) {
+        int total = 0;
+        for (int i = 0; i < list.size(); i += BATCH_SIZE) {
+            int end = Math.min(i + BATCH_SIZE, list.size());
+            total += stRvevsRHData.upsertAll(list.subList(i, end));
+        }
+        return total;
+    }
+
+    private int batchUpsertTideAvgHour(List<ST_RVAV_RPojo> list) {
+        int total = 0;
+        for (int i = 0; i < list.size(); i += BATCH_SIZE) {
+            int end = Math.min(i + BATCH_SIZE, list.size());
+            total += stRvavRHData.upsertAll(list.subList(i, end));
+        }
+        return total;
+    }
+
     /**
      * 高低潮标记：从 ST_TIDE_R 潮位分钟序列识别高潮/低潮点，
      * 按自然日分组判定 高高潮(1)/低高潮(2)/高低潮(3)/低低潮(4)，回写 HLTDMK。
      * 仅 tab=st_tide_r 的潮位站。
+     *
+     * <p>每天每类只留**最早出现**的那一个（高潮按时间先后取前 2 个、低潮同理）；
+     * 且重算前先清空该站窗口内的旧标记，避免日同步滚动重算时旧标记堆积。
      */
     private int updateTideHlt(String stime, String etime) {
         Map<String, String> tideMap = loadStationMap(null, "1", "上海水文总站", "st_tide_r");
@@ -345,6 +395,9 @@ public class TongjiServer {
                 if (seq.size() < 82) { // ComputeHL 至少需要 82 个点才能识别
                     continue;
                 }
+                // 有足够数据参与识别，先清掉该站窗口内旧标记，再按本轮结果重写，
+                // 否则日同步滚动重算时旧标记会越堆越多（同一天出现多个同值标记）
+                rtsqstTideRData.clearHlt(stcd, stime, etime);
                 String[][] arr = new String[seq.size()][];
                 for (int i = 0; i < seq.size(); i++) {
                     arr[i] = new String[]{seq.get(i).getTM(), String.valueOf(seq.get(i).getTDZ())};
@@ -375,13 +428,13 @@ public class TongjiServer {
                             lows.add(hl);
                         }
                     }
-                    // 高潮按 TDZ 降序：第1=高高潮(1)，第2=低高潮(2)
-                    highs.sort((a, b) -> Double.compare(toDouble(b.get("tdz")), toDouble(a.get("tdz"))));
+                    // 高潮按时间先后：第1个出现的=高高潮(1)，第2个=低高潮(2)
+                    highs.sort(Comparator.comparing(a -> (String) a.get("tm")));
                     for (int i = 0; i < highs.size() && i < 2; i++) {
                         updates.add(buildHlt(stcd, (String) highs.get(i).get("tm"), String.valueOf(i + 1)));
                     }
-                    // 低潮按 TDZ 降序：第1=高低潮(3)，第2=低低潮(4)
-                    lows.sort((a, b) -> Double.compare(toDouble(b.get("tdz")), toDouble(a.get("tdz"))));
+                    // 低潮按时间先后：第1个出现的=高低潮(3)，第2个=低低潮(4)
+                    lows.sort(Comparator.comparing(a -> (String) a.get("tm")));
                     for (int i = 0; i < lows.size() && i < 2; i++) {
                         updates.add(buildHlt(stcd, (String) lows.get(i).get("tm"), String.valueOf(i + 3)));
                     }
@@ -403,14 +456,6 @@ public class TongjiServer {
         p.setTM(tm);
         p.setHLTDMK(hltdmk);
         return p;
-    }
-
-    private double toDouble(Object v) {
-        try {
-            return Double.parseDouble(String.valueOf(v));
-        } catch (Exception e) {
-            return 0;
-        }
     }
 
     /**

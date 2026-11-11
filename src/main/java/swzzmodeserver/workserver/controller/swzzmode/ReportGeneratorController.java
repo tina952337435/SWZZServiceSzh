@@ -194,7 +194,7 @@ public class ReportGeneratorController {
     // ===================== 私有方法 =====================
 
     private String findDraftFile(String draftKey) {
-        String[] dirs = { "storm_forecast", "monthly_water", "meiyu", "flood_season", "annual", "reports" };
+        String[] dirs = { "storm_forecast", "monthly_water", "monthly_water_jb", "meiyu", "flood_season", "annual", "reports" };
         for (String dir : dirs) {
             File f = new File(templateFilePath + File.separator + dir + File.separator + "draft_" + draftKey + ".docx");
             if (f.exists())
@@ -210,6 +210,8 @@ public class ReportGeneratorController {
             subDir = "storm_forecast";
         else if ("水情月报".equals(type))
             subDir = "monthly_water";
+        else if ("月报简报".equals(type))
+            subDir = "monthly_water_jb";
         else if ("梅雨期报".equals(type))
             subDir = "meiyu";
         else if ("汛期报".equals(type))

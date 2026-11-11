@@ -56,6 +56,76 @@
         ORDER BY STCD, IDTM DESC
     </select>
 
+    <!-- 多年历史时段对比：IDTM（截止后的次日零点）减一天得到数据日期，与 ST_RVAV_R 的 selectCompareList 口径一致 -->
+    <select id="selectExtremeCompareList" resultMap="BaseResultMap">
+        SELECT STCD,
+               TO_CHAR(DATEADD(DAY, -1, IDTM), 'YYYY-MM-DD HH24:MI:SS') AS IDTM,
+               STTDRCD,
+               HTZ,
+               TO_CHAR(HTZTM, 'YYYY-MM-DD HH24:MI:SS') AS HTZTM,
+               LTZ,
+               TO_CHAR(LTZTM, 'YYYY-MM-DD HH24:MI:SS') AS LTZTM
+        FROM ST_RVEVS_R
+        WHERE STTDRCD = #{sttdrcd}
+        AND DATEADD(DAY, -1, IDTM) &gt;= #{stime}
+        AND DATEADD(DAY, -1, IDTM) &lt;= #{etime}
+        <if test="stcdList != null and stcdList.size() > 0">
+            AND STCD IN
+            <foreach collection="stcdList" item="stcd" open="(" separator="," close=")">
+                #{stcd}
+            </foreach>
+        </if>
+        ORDER BY STCD, IDTM
+    </select>
+
+    <!-- 每站取日最高水位前 N 条 + 日最低水位前 N 条，按名次一一对齐（两套独立排名） -->
+    <select id="selectTopNExtreme" resultType="swzzmodeserver.workserver.pojo.swzzrtsq.ST_RVEVS_RPojo">
+        SELECT h.STCD, h.RN AS RN, h.HTZ, h.HTZTM, l.LTZ, l.LTZTM
+        FROM (
+            SELECT STCD, HTZ, HTZTM,
+                   MAX(HTZ) OVER (PARTITION BY STCD) AS STMAX,
+                   ROW_NUMBER() OVER (PARTITION BY STCD ORDER BY HTZ DESC, HTZTM ASC) AS RN
+            FROM ST_RVEVS_R
+            WHERE STTDRCD = '1'
+            AND HTZ IS NOT NULL
+            <if test="stcdList != null and stcdList.size() > 0">
+                AND STCD IN
+                <foreach collection="stcdList" item="stcd" open="(" separator="," close=")">
+                    #{stcd}
+                </foreach>
+            </if>
+            <if test="ranges != null and ranges.size() > 0">
+                AND (
+                <foreach collection="ranges" item="r" separator=" OR ">
+                    (HTZTM &gt;= #{r.stime} AND HTZTM &lt;= #{r.etime})
+                </foreach>
+                )
+            </if>
+        ) h
+        INNER JOIN (
+            SELECT STCD, LTZ, LTZTM,
+                   ROW_NUMBER() OVER (PARTITION BY STCD ORDER BY LTZ ASC, LTZTM ASC) AS RN
+            FROM ST_RVEVS_R
+            WHERE STTDRCD = '1'
+            AND LTZ IS NOT NULL
+            <if test="stcdList != null and stcdList.size() > 0">
+                AND STCD IN
+                <foreach collection="stcdList" item="stcd" open="(" separator="," close=")">
+                    #{stcd}
+                </foreach>
+            </if>
+            <if test="ranges != null and ranges.size() > 0">
+                AND (
+                <foreach collection="ranges" item="r" separator=" OR ">
+                    (LTZTM &gt;= #{r.stime} AND LTZTM &lt;= #{r.etime})
+                </foreach>
+                )
+            </if>
+        ) l ON h.STCD = l.STCD AND h.RN = l.RN
+        WHERE h.RN &lt;= #{topN}
+        ORDER BY h.STMAX DESC, h.STCD, h.RN
+    </select>
+
     <!-- 批量插入 -->
     <insert id="insertAll" parameterType="swzzmodeserver.workserver.pojo.swzzrtsq.ST_RVEVS_RPojo">
         INSERT INTO ST_RVEVS_R(STCD, IDTM, STTDRCD, HTZ, LTZ, MXQ, MNQ, HTZTM, LTZTM, MXQTM, MNQTM) VALUES

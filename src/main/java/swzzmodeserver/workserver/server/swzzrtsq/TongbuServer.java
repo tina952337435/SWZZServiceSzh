@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import swzzmodeserver.tools.CommonUtills;
+import swzzmodeserver.tools.DataTransformUtil;
 import swzzmodeserver.tools.DateUtil;
 import swzzmodeserver.tools.WindUtil;
 import swzzmodeserver.tools.javalog;
@@ -79,6 +80,9 @@ public class TongbuServer {
 
     @Autowired
     private CommonUtills commonUtills;
+
+    @Autowired
+    private DataTransformUtil transformUtil;
 
     @Value("${spring.server.tongbutm}")
     private String tongbutm;
@@ -753,6 +757,36 @@ public class TongbuServer {
     }
 
     // 遥测库5分钟雨量数据：修正后的
+    // 雨量跳数阈值（mm）：5分钟雨量前后差值超过该值视为跳数异常
+    private static final double PPTN_JUMP_THRESHOLD = 50.0;
+
+    /**
+     * 雨量跳数过滤：按 TM 排序后，相邻两点 DRP 差值超过阈值则过滤后一个点（视为跳数异常）。
+     * 与负值缺测过滤（factv >= 0）并存：负数缺测已在上游过滤，这里只滤正数毛刺。
+     */
+    private List<ST_PPTN_RPojo> filterPptnJump(List<ST_PPTN_RPojo> list) {
+        if (list == null || list.size() < 2) {
+            return list;
+        }
+        List<ST_PPTN_RPojo> sorted = new ArrayList<>(list);
+        sorted.sort(Comparator.comparing(ST_PPTN_RPojo::getTM));
+        List<ST_PPTN_RPojo> result = new ArrayList<>();
+        Double prev = null;
+        for (ST_PPTN_RPojo item : sorted) {
+            Double drp = item.getDRP();
+            if (drp == null) {
+                result.add(item);
+                continue;
+            }
+            if (prev == null || Math.abs(drp - prev) <= PPTN_JUMP_THRESHOLD) {
+                result.add(item);
+                prev = drp;
+            }
+            // else 跳数：丢弃，且不更新 prev（下一个点仍与上一个保留点比较）
+        }
+        return result;
+    }
+
     public List<ST_PPTN_RPojo> getRTSQ_5MINXZYL(List<String> stcdList, String stime, String etime, String stcd) {
         List<ST_PPTN_RPojo> list = new ArrayList<>();
         // 取时间的整点
@@ -805,6 +839,7 @@ public class TongbuServer {
                     return item.getTM().compareTo(stime) > 0;
                 })
                 .collect(Collectors.toList());
+        filteredList = filterPptnJump(filteredList);
         return filteredList;
     }
 
@@ -862,6 +897,11 @@ public class TongbuServer {
                     // 字符串比较：compareTo > 0 表示 item.TM 晚于 stime
                     return item.getTM().compareTo(stime) > 0;
                 })
+                .collect(Collectors.toList());
+        filteredList = filteredList.stream()
+                .collect(Collectors.groupingBy(ST_PPTN_RPojo::getSTCD))
+                .values().stream()
+                .flatMap(v -> filterPptnJump(v).stream())
                 .collect(Collectors.toList());
         return filteredList;
     }
@@ -1293,7 +1333,7 @@ public class TongbuServer {
 
     // 水闸单站点同步（并行执行单元）
     private SyncStationGateResult syncSingleStationGate(V_ST_STBPRP_BTZDto model) {
-        String stcd = model.getAdmauth();
+        String stcd = model.getStcd();
         String stnm = model.getStnm();
         String tab = model.getTab();
         String tm = model.getTm();
@@ -1302,92 +1342,43 @@ public class TongbuServer {
             tm = tongbutm;
         }
 
-        new javalog().writelog("开始同步水闸数据，水闸编码：" + stcd + ",最新时间:" + tm, filePathName, "SWZZServiceGate");
-
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-        LocalDateTime dateTime = LocalDateTime.parse(tm, formatter);
-        LocalDateTime newDateTime = dateTime.plusSeconds(30);
-        String stime = newDateTime.format(formatter);
-        String etime = LocalDateTime.parse(stime, formatter).plusDays(2).format(formatter);
+
+        // 起点 = 本地最新时间 + 30秒（避免重拉已入库的最后一条）
+        LocalDateTime start;
+        try {
+            start = LocalDateTime.parse(tm, formatter).plusSeconds(30);
+        } catch (Exception e) {
+            start = LocalDateTime.parse(tongbutm, formatter).plusSeconds(30);
+        }
+        // 终点 = 当前时间（不再锚定“tm+2天”，源端中断超过2天也能自动补回来）
+        LocalDateTime now = LocalDateTime.now();
+        // 回看上限：最多回补 MAX_LOOKBACK_DAYS 天，防止新站/长停站一次拉太久
+        LocalDateTime floor = now.minusDays(MAX_LOOKBACK_DAYS);
+        if (start.isBefore(floor)) {
+            start = floor;
+        }
+
+        new javalog().writelog("开始同步水闸数据，水闸编码：" + stcd + ",起始时间:" + start.format(formatter) + "至"
+                + now.format(formatter), filePathName, "SWZZServiceGate");
 
         int rows = 0;
         try {
-            if (model.getType().equals("3")) {
-                new javalog().writelog("开始同步水闸数据，水闸编码：" + stcd + ",开始时间:" + stime + "结束时间:" + etime, filePathName,
+            if (!"3".equals(model.getType())) {
+                return SyncStationGateResult.success(stcd, stnm, rows);
+            }
+            double sfq = model.getSfq() != null ? model.getSfq() : 0;
+
+            WindowResult wr = fetchAndSaveGateWindow(stcd, stnm, sfq, start, now);
+            rows = wr.getGateRows();
+
+            // ZTM/最新表更新用站码（ST_GATE_R/ST_WAS_R/st_stbprp_b_stcd 都以站码为键），
+            // 直接写回本窗口拉到的最新数据时间，不再查表；工情/水位都算，只有水位的站也能推进 ZTM。
+            if (wr.getMaxTm() != null) {
+                rtsqstStbprpBStcdData.UpdateWaterDataGate(model.getType(), stcd, wr.getMaxTm());
+                rtsqstGateRnewData.upsertByStcdTm(stcd, start.format(formatter));
+                new javalog().writelog("【水闸】" + stnm + "(" + stcd + ")更新成功：", filePathName,
                         "SWZZServiceGate");
-                double sfq = model.getSfq() != null ? model.getSfq() : 0;
-
-                GateWasData item;
-                try {
-                    item = shuizhaServer.getChuLaoBengZha(1000, 1, stcd, stime, etime, sfq);
-                } catch (Exception e) {
-                    new javalog().writelog("【水闸】" + stnm + "(" + stcd + ")API超时或异常：" + e.getMessage(), filePathName,
-                            "SWZZServiceGate");
-                    return SyncStationGateResult.failed(stcd, stnm, "API超时: " + e.getMessage());
-                }
-                List<ST_GATE_RPojo> st_gate_r = item.getGateDate();
-                if (st_gate_r != null) {
-                    new javalog().writelog("水闸编码：" + stcd + "的数据长度：" + st_gate_r.size(), filePathName);
-                }
-                List<swzzmodeserver.workserver.pojo.swzzrtsq.ST_WAS_RPojo> st_was_r = item.getWasDate();
-
-                if (tab.equals("st_gate_r")) {
-                    if (st_gate_r != null && st_gate_r.size() > 0) {
-                        int count = 2000;
-                        int number = st_gate_r.size() / count;
-                        if (st_gate_r.size() % count != 0) {
-                            number = number + 1;
-                        }
-
-                        boolean alreadyLoggedError = false;
-                        for (int i = 0; i < number; i++) {
-                            List<ST_GATE_RPojo> list;
-                            if (i == number - 1) {
-                                list = st_gate_r.subList(count * i, st_gate_r.size());
-                            } else {
-                                list = st_gate_r.subList(count * i, count * (i + 1));
-                            }
-                            try {
-                                rows += rtsqstGateRData.insertAll(list);
-                            } catch (Exception ex) {
-                                if (!alreadyLoggedError) {
-                                    new javalog().writelog(
-                                            "【水闸】" + stnm + "(" + stcd + ")发生错误（部分数据已存在），继续处理：" + ex.getMessage(),
-                                            filePathName, "SWZZServiceGate");
-                                    alreadyLoggedError = true;
-                                }
-                            }
-                        }
-
-                        if (rows > 0) {
-                            UpdateWaterData(tab, model.getType(), stcd, null);
-                            rtsqstGateRnewData.upsertByStcdTm(stcd, stime);
-                            new javalog().writelog("【水闸】" + stnm + "(" + stcd + ")更新成功：", filePathName,
-                                    "SWZZServiceGate");
-                        }
-                    }
-
-                    try {
-                        if (st_was_r != null && st_was_r.size() > 0) {
-                            int count = 2000;
-                            int number = st_was_r.size() / count;
-                            if (st_was_r.size() % count != 0) {
-                                number = number + 1;
-                            }
-                            for (int i = 0; i < number; i++) {
-                                List<swzzmodeserver.workserver.pojo.swzzrtsq.ST_WAS_RPojo> list;
-                                if (i == number - 1) {
-                                    list = st_was_r.subList(count * i, st_was_r.size());
-                                } else {
-                                    list = st_was_r.subList(count * i, count * (i + 1));
-                                }
-                                rows += rtsqstWasRData.insertAll(list);
-                            }
-                        }
-                    } catch (Exception e) {
-                        // 水位入库异常不影响主流程
-                    }
-                }
             }
             return SyncStationGateResult.success(stcd, stnm, rows);
 
@@ -1396,6 +1387,105 @@ public class TongbuServer {
                     "SWZZServiceGate");
             return SyncStationGateResult.failed(stcd, stnm, e.getMessage());
         }
+    }
+
+    // 带超时的水闸接口翻页拉取（30秒超时，异常返回 null 由调用方跳过）
+    private ChuLaoBengZhaResponse fetchGatePage(String stcd, String stnm, String stime, String etime, int page) {
+        try {
+            CompletableFuture<ChuLaoBengZhaResponse> future = CompletableFuture
+                    .supplyAsync(() -> shuizhaServer.getChuLaoBengZha(1000, page, stcd, stime, etime));
+            return future.get(30, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            new javalog().writelog("【水闸】" + stnm + "(" + stcd + ")API超时或异常：" + e.getMessage(), filePathName,
+                    "SWZZServiceGate");
+            return null;
+        }
+    }
+
+    // ST_GATE_R 幂等分批入库（MERGE upsert），水闸/泵站共用
+    private int batchUpsertGate(String stcd, String stnm, List<ST_GATE_RPojo> list) {
+        int total = 0;
+        int batchSize = 500;
+        for (int i = 0; i < list.size(); i += batchSize) {
+            int end = Math.min(i + batchSize, list.size());
+            try {
+                total += rtsqstGateRData.upsertAll(list.subList(i, end));
+            } catch (Exception e) {
+                new javalog().writelog("【闸泵工情】" + stnm + "(" + stcd + ")ST_GATE_R upsert 报错：" + e.getMessage(),
+                        filePathName, "SWZZServiceGate");
+            }
+        }
+        return total;
+    }
+
+    // 窗口拉取结果：工情入库行数 + 本窗口拉到的最新数据时间（DATETIME 最大值，工情/水位都算）
+    @Data
+    public static class WindowResult {
+        private int gateRows;
+        private String maxTm;
+    }
+
+    // 水闸：拉取 [winStart, winEnd] 窗口并 upsert 入库（分段+翻页），返回工情入库行数 + 本窗口最新数据时间
+    private WindowResult fetchAndSaveGateWindow(String stcd, String stnm, double sfq, LocalDateTime winStart,
+            LocalDateTime winEnd) {
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+        int gateRows = 0;
+        String maxTm = null;
+        LocalDateTime cursor = winStart;
+        while (cursor.isBefore(winEnd)) {
+            LocalDateTime segEnd = cursor.plusDays(GATE_STEP_DAYS);
+            if (segEnd.isAfter(winEnd)) {
+                segEnd = winEnd;
+            }
+            String stime = cursor.format(formatter);
+            String etime = segEnd.format(formatter);
+
+            int page = 1;
+            while (true) {
+                ChuLaoBengZhaResponse resp = fetchGatePage(stcd, stnm, stime, etime, page);
+                if (resp == null || resp.getData() == null) {
+                    break;
+                }
+                int totalPage = resp.getData().getTotalPage();
+                List<ChuLaoBengZhaResponse.ResultItem> result = resp.getData().getResult();
+                if (result == null || result.isEmpty()) {
+                    break;
+                }
+                // 记下本窗口最新数据时间（工情/水位都算，用于直接写回 ZTM）
+                for (ChuLaoBengZhaResponse.ResultItem r : result) {
+                    String dt = r.getDATETIME();
+                    if (dt != null && !dt.isEmpty() && (maxTm == null || dt.compareTo(maxTm) > 0)) {
+                        maxTm = dt;
+                    }
+                }
+                GateWasData gd = transformUtil.transformToGateR(result, sfq);
+                if (gd == null) {
+                    break;
+                }
+                List<ST_GATE_RPojo> gateList = gd.getGateDate();
+                if (gateList != null && !gateList.isEmpty()) {
+                    batchUpsertGate(stcd, stnm, gateList);
+                    gateRows += gateList.size();
+                }
+                List<swzzmodeserver.workserver.pojo.swzzrtsq.ST_WAS_RPojo> wasList = gd.getWasDate();
+                if (wasList != null && !wasList.isEmpty()) {
+                    try {
+                        rtsqstWasRData.insertAll(wasList);
+                    } catch (Exception e) {
+                        // 水位入库异常不影响主流程
+                    }
+                }
+                if (totalPage <= page || page >= MAX_PAGE) {
+                    break;
+                }
+                page++;
+            }
+            cursor = segEnd;
+        }
+        WindowResult wr = new WindowResult();
+        wr.setGateRows(gateRows);
+        wr.setMaxTm(maxTm);
+        return wr;
     }
 
     // 水闸同步结果封装类
@@ -1446,6 +1536,12 @@ public class TongbuServer {
     // ==================== 并行同步配置 ====================
     private static final int MAX_CONCURRENT = 10; // 最多10个站点同时跑
     private static final int BATCH_SIZE = 50; // 每批提交50个任务
+
+    // ==================== 水闸/泵站增量补录配置 ====================
+    private static final int GATE_STEP_DAYS = 2; // 水闸：每段拉取天数（分段滚动，避免单窗口超过接口一页）
+    private static final int BENG_STEP_DAYS = 5; // 泵站：每段拉取天数
+    private static final int MAX_LOOKBACK_DAYS = 30; // 最多回补天数，超过的更早历史跳过（防止新站/长停站一次拉爆）
+    private static final int MAX_PAGE = 200; // 单段最多翻页数，防止 totalPage 异常导致死循环
 
     // 雨水泵 - 并行化改造
     private Integer SyncRealDataGateBeng(List<V_ST_STBPRP_BTZDto> listItem) {
@@ -1531,7 +1627,7 @@ public class TongbuServer {
 
     // 市政泵站单站点同步（并行执行单元）
     private SyncStationResult syncSingleStationBeng(V_ST_STBPRP_BTZDto model) {
-        String stcd = model.getAdmauth();
+        String stcd = model.getStcd();
         String stnm = model.getStnm();
         String tab = model.getTab();
         String tm = model.getTm();
@@ -1541,32 +1637,90 @@ public class TongbuServer {
         }
 
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-        LocalDateTime dateTime = LocalDateTime.parse(tm, formatter);
-        LocalDateTime newDateTime = dateTime.plusSeconds(30);
-        String stime = newDateTime.format(formatter);
-        String etime = LocalDateTime.parse(stime, formatter).plusDays(5).format(formatter);
+
+        // 起点 = 本地最新时间 + 30秒
+        LocalDateTime start;
+        try {
+            start = LocalDateTime.parse(tm, formatter).plusSeconds(30);
+        } catch (Exception e) {
+            start = LocalDateTime.parse(tongbutm, formatter).plusSeconds(30);
+        }
+        // 终点 = 当前时间（不再锚定“tm+5天”，源端中断超过5天也能自动补回来）
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime floor = now.minusDays(MAX_LOOKBACK_DAYS);
+        if (start.isBefore(floor)) {
+            start = floor;
+        }
 
         int rows = 0;
         try {
-            // 1. 调用API获取数据（30秒超时）
-            SZBZGKResponse item = null;
-            try {
-                CompletableFuture<SZBZGKResponse> future = CompletableFuture
-                        .supplyAsync(() -> shuizhaServer.getSZBZGK(1000, 1, stcd, stime, etime));
-                item = future.get(30, TimeUnit.SECONDS);
-            } catch (Exception e) {
-                new javalog().writelog("【市政泵站】" + stnm + "(" + stcd + ")API超时或异常：" + e.getMessage(), filePathName,
-                        "SWZZServiceBeng");
-                return SyncStationResult.failed(stcd, stnm, "API超时: " + e.getMessage());
-            }
-            new javalog().writelog("【市政泵站】" + stnm + "站接口结果：" + item, filePathName, "SWZZServiceBeng");
+            WindowResult wr = fetchAndSaveBengWindow(stcd, stnm, start, now);
+            rows = wr.getGateRows();
 
-            if (item.getData() != null) {
+            // ZTM/最新表更新用站码，直接写回本窗口拉到的最新数据时间，不再查表；工情/水位都算
+            if (wr.getMaxTm() != null) {
+                rtsqstStbprpBStcdData.UpdateWaterDataGate(model.getType(), stcd, wr.getMaxTm());
+                rtsqstGateRnewData.upsertByStcdTm(stcd, start.format(formatter));
+                new javalog().writelog("【市政泵站】" + stnm + "(" + stcd + ")更新成功：", filePathName,
+                        "SWZZServiceBeng");
+            }
+            return SyncStationResult.success(stcd, stnm, rows);
+
+        } catch (Exception e) {
+            new javalog().writelog("【市政泵站】" + stnm + "(" + stcd + ")同步异常：" + e.getMessage(), filePathName,
+                    "SWZZServiceBeng");
+            return SyncStationResult.failed(stcd, stnm, e.getMessage());
+        }
+    }
+
+    // 带超时的泵站接口翻页拉取（30秒超时，异常返回 null 由调用方跳过）
+    private SZBZGKResponse fetchBengPage(String stcd, String stnm, String stime, String etime, int page) {
+        try {
+            CompletableFuture<SZBZGKResponse> future = CompletableFuture
+                    .supplyAsync(() -> shuizhaServer.getSZBZGK(1000, page, stcd, stime, etime));
+            return future.get(30, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            new javalog().writelog("【市政泵站】" + stnm + "(" + stcd + ")API超时或异常：" + e.getMessage(), filePathName,
+                    "SWZZServiceBeng");
+            return null;
+        }
+    }
+
+    // 泵站：拉取 [winStart, winEnd] 窗口并 upsert 入库（分段+翻页），返回工情入库行数 + 本窗口最新数据时间
+    private WindowResult fetchAndSaveBengWindow(String stcd, String stnm, LocalDateTime winStart, LocalDateTime winEnd) {
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+        int gateRows = 0;
+        String maxTm = null;
+        LocalDateTime cursor = winStart;
+        while (cursor.isBefore(winEnd)) {
+            LocalDateTime segEnd = cursor.plusDays(BENG_STEP_DAYS);
+            if (segEnd.isAfter(winEnd)) {
+                segEnd = winEnd;
+            }
+            String stime = cursor.format(formatter);
+            String etime = segEnd.format(formatter);
+
+            int page = 1;
+            while (true) {
+                SZBZGKResponse item = fetchBengPage(stcd, stnm, stime, etime, page);
+                if (item == null || item.getData() == null) {
+                    break;
+                }
+                int totalPage = item.getData().getTotalPage();
                 List<SZBZGKResponse.ResultItem> result = item.getData().getResult();
+                if (result == null || result.isEmpty()) {
+                    break;
+                }
+                // 记下本窗口最新数据时间（工情/水位都算，用于直接写回 ZTM）
+                for (SZBZGKResponse.ResultItem r : result) {
+                    String dt = r.getDATETIME();
+                    if (dt != null && !dt.isEmpty() && (maxTm == null || dt.compareTo(maxTm) > 0)) {
+                        maxTm = dt;
+                    }
+                }
 
                 List<ST_GATE_RPojo> st_gate_r = new ArrayList<>();
                 List<swzzmodeserver.workserver.pojo.swzzrtsq.ST_WAS_RPojo> st_was_r = new ArrayList<>();
-
                 result.forEach(obj -> {
                     ST_GATE_RPojo pojoGate = new ST_GATE_RPojo();
                     pojoGate.setSTCD(obj.getSTATIONID());
@@ -1587,75 +1741,31 @@ public class TongbuServer {
                     st_was_r.add(pojoWas);
                 });
 
-                // 2. 入库 st_gate_r
-                if (tab.equals("st_gate_r")) {
-                    if (st_gate_r != null && st_gate_r.size() > 0) {
-                        new javalog().writelog("【市政泵站】" + stnm + "站接口结果：" + st_gate_r.size(), filePathName,
-                                "SWZZServiceBeng");
-
-                        int count = 2000;
-                        int number = st_gate_r.size() / count;
-                        if (st_gate_r.size() % count != 0) {
-                            number = number + 1;
-                        }
-
-                        for (int i = 0; i < number; i++) {
-                            List<ST_GATE_RPojo> list;
-                            if (i == number - 1) {
-                                list = st_gate_r.subList(count * i, st_gate_r.size());
-                            } else {
-                                list = st_gate_r.subList(count * i, count * (i + 1));
-                            }
-                            try {
-                                rows += rtsqstGateRData.insertAll(list);
-                            } catch (Exception ex) {
-                                new javalog().writelog(
-                                        "【市政泵站】" + stnm + "(" + stcd + ")最新时间（" + tm + "）发生错误：" + ex.getMessage(),
-                                        filePathName, "SWZZServiceBeng");
-                                UpdateWaterData(tab, model.getType(), model.getStcd(), null);
-                            }
-                        }
-
-                        // 3. 入库 st_was_r
-                        try {
-                            if (st_was_r != null && st_was_r.size() > 0) {
-                                int countW = 500;
-                                int numberW = st_was_r.size() / countW;
-                                if (st_was_r.size() % countW != 0) {
-                                    numberW = numberW + 1;
-                                }
-                                for (int i = 0; i < numberW; i++) {
-                                    List<swzzmodeserver.workserver.pojo.swzzrtsq.ST_WAS_RPojo> list;
-                                    if (i == numberW - 1) {
-                                        list = st_was_r.subList(countW * i, st_was_r.size());
-                                    } else {
-                                        list = st_was_r.subList(countW * i, countW * (i + 1));
-                                    }
-                                    rows += rtsqstWasRData.insertAll(list);
-                                }
-                            }
-                        } catch (Exception e) {
-                            new javalog().writelog("【市政泵站】" + stnm + "(" + stcd + ")水位的入库发生错误：" + e.getMessage(),
-                                    filePathName, "SWZZServiceBeng");
-                        }
-
-                        // 4. 更新最新表
-                        if (rows > 0) {
-                            UpdateWaterData(tab, model.getType(), model.getStcd(), null);
-                            rtsqstGateRnewData.upsertByStcdTm(stcd, stime);
-                            new javalog().writelog("【市政泵站】" + stnm + "(" + stcd + ")更新成功：", filePathName,
-                                    "SWZZServiceBeng");
-                        }
+                if (!st_gate_r.isEmpty()) {
+                    batchUpsertGate(stcd, stnm, st_gate_r);
+                    gateRows += st_gate_r.size();
+                }
+                if (!st_was_r.isEmpty()) {
+                    try {
+                        rtsqstWasRData.insertAll(st_was_r);
+                    } catch (Exception e) {
+                        new javalog().writelog(
+                                "【市政泵站】" + stnm + "(" + stcd + ")水位的入库发生错误：" + e.getMessage(),
+                                filePathName, "SWZZServiceBeng");
                     }
                 }
-            }
-            return SyncStationResult.success(stcd, stnm, rows);
 
-        } catch (Exception e) {
-            new javalog().writelog("【市政泵站】" + stnm + "(" + stcd + ")同步异常：" + e.getMessage(), filePathName,
-                    "SWZZServiceBeng");
-            return SyncStationResult.failed(stcd, stnm, e.getMessage());
+                if (totalPage <= page || page >= MAX_PAGE) {
+                    break;
+                }
+                page++;
+            }
+            cursor = segEnd;
         }
+        WindowResult wr = new WindowResult();
+        wr.setGateRows(gateRows);
+        wr.setMaxTm(maxTm);
+        return wr;
     }
 
     // 市政泵站同步结果封装类
@@ -2031,21 +2141,24 @@ public class TongbuServer {
     }
 
     /**
-     * 市气象局雨量补录同步（仅更新，不插入）
-     * 每隔3分钟由外部定时器调用，查询所有市气象局站点指定时间段的雨量数据
-     * 对已存在的 (STCD, TM) 记录更新 DRP/INTV/PDR/DYP/WTH，不插入新记录
+     * 雨量补录修正同步（市气象局 + 上海水文总站，存在更新、不存在插入）
+     * 对 ST_PPTN_R 做 MERGE upsert：已存在的 (STCD, TM) 覆盖更新，缺失的插入。
      *
-     * 背景：市气象局的补录数据没有更新时间戳，无法通过增量方式发现，
-     * 只能通过周期性回看已入库时间段的源数据来捕获补录修正。
+     * 背景：源库的补录/修正数据无法通过增量方式发现，只能周期性回看已入库
+     * 时间段的源数据来捕获（既补缺失数据，也覆盖被改过的值）。
      *
-     * @param stimeParam 基准时间（查询窗口结束时间），null 或空则取当前时间，格式 yyyy-MM-dd HH:mm:ss
+     * @param stimeParam 基准时间（窗口结束时间），null 或空则取当前时间，格式 yyyy-MM-dd HH:mm:ss
+     * @param sourceParam 数据来源（单位），逗号分隔，如"市气象局"/"上海水文总站"，null 或空则两个都查
      * @param hours      往前回看小时数，默认 4
+     * @param stcdList   站点列表，null 或空则全部雨量站
      * @return 统计结果 Map
      */
-    public Map<String, Object> syncRecentPptnQixiang(String stimeParam, int hours) {
+    public Map<String, Object> syncRecentPptnQixiang(String stimeParam, String sourceParam, int hours,
+            List<String> stcdList) {
         Map<String, Object> result = new HashMap<>();
         int totalFetched = 0;
         int totalAffected = 0;
+        int stationCount = 0;
         List<String> errors = new ArrayList<>();
 
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
@@ -2059,13 +2172,17 @@ public class TongbuServer {
         String tm = baseTime.minusHours(hours).format(fmt);
 
         new javalog().writelog(
-                "市气象局雨量补录开始：时间窗口 " + tm + " ~ " + etime,
+                "雨量补录修正开始：时间窗口 " + tm + " ~ " + etime,
                 filePathName, "SWZZServiceYL_BL");
 
         try {
-            // 1. 获取所有市气象局雨量站配置（TYPE=2, SOURCE=市气象局, ISSTATUS=1）
+            // 1. 获取雨量站配置（TYPE=2，来源可由 sourceParam 指定，默认市气象局 + 上海水文总站）
+            List<String> sourceList = (sourceParam != null && !sourceParam.isEmpty())
+                    ? Arrays.asList(sourceParam.split(","))
+                    : Arrays.asList("市气象局", "上海水文总站");
             List<V_ST_STBPRP_BTZDto> stations = rtsqstStbprpBData.GetSyncSTCD(
-                    null, Arrays.asList("2"), "1", Arrays.asList("市气象局"));
+                    (stcdList != null && !stcdList.isEmpty()) ? stcdList : null,
+                    Arrays.asList("2"), "1", sourceList);
 
             if (stations == null || stations.isEmpty()) {
                 result.put("fetchedCount", 0);
@@ -2073,83 +2190,193 @@ public class TongbuServer {
                 result.put("stationCount", 0);
                 result.put("timeWindow", tm + " ~ " + etime);
                 result.put("errors", errors);
-                new javalog().writelog("市气象局雨量补录：未找到站点配置", filePathName, "SWZZServiceYL_BL");
+                new javalog().writelog("雨量补录修正：未找到站点配置", filePathName, "SWZZServiceYL_BL");
                 return result;
             }
+            stationCount = stations.size();
 
-            // 2. 收集所有 ZSTCD 设备码（admauth字段），去重后作为 SL323 查询的 stcdList
-            Set<String> allZstcd = new LinkedHashSet<>();
+            // 2. 按来源拆设备码（上海水文总站设备码需映射回站码）
+            Set<String> swDev = new LinkedHashSet<>();
+            Set<String> qxDev = new LinkedHashSet<>();
+            Map<String, String> swDevToStation = new HashMap<>();
             for (V_ST_STBPRP_BTZDto s : stations) {
+                String source = s.getSource();
                 String admauth = s.getAdmauth();
-                if (admauth != null && !admauth.isEmpty()) {
-                    for (String code : admauth.split(",")) {
-                        String trimmed = code.trim();
-                        if (!trimmed.isEmpty()) {
-                            allZstcd.add(trimmed);
-                        }
+                if (admauth == null || admauth.isEmpty()) {
+                    continue;
+                }
+                for (String code : admauth.split(",")) {
+                    String c = code.trim();
+                    if (c.isEmpty()) {
+                        continue;
+                    }
+                    if ("上海水文总站".equals(source)) {
+                        swDev.add(c);
+                        swDevToStation.put(c, s.getStcd());
+                    } else if ("市气象局".equals(source)) {
+                        qxDev.add(c);
                     }
                 }
             }
 
-            if (allZstcd.isEmpty()) {
-                result.put("fetchedCount", 0);
-                result.put("affectedCount", 0);
-                result.put("stationCount", stations.size());
-                result.put("timeWindow", tm + " ~ " + etime);
-                result.put("errors", errors);
-                new javalog().writelog("市气象局雨量补录：设备码列表为空", filePathName, "SWZZServiceYL_BL");
-                return result;
+            // 3. 批量拉取两个来源
+            List<ST_PPTN_RPojo> allPptn = new ArrayList<>();
+            if (!swDev.isEmpty()) {
+                // 上海水文总站：5 分钟数据（wds.TSDB），设备码 → 站码
+                List<ST_PPTN_RPojo> swRows = getRTSQ_5MINXZYLNew(new ArrayList<>(swDev), tm, etime);
+                for (ST_PPTN_RPojo d : swRows) {
+                    String stcd = swDevToStation.get(d.getSTCD());
+                    if (stcd != null) {
+                        d.setSTCD(stcd);
+                    }
+                }
+                allPptn.addAll(swRows);
             }
-
-            List<String> stcdList = new ArrayList<>(allZstcd);
-            new javalog().writelog(
-                    "市气象局雨量补录：站点数=" + stations.size() + "，设备码数=" + stcdList.size(),
-                    filePathName, "SWZZServiceYL_BL");
-
-            // 3. 从市气象局 SL323 源库拉取过去4小时数据（使用无 top 限制的查询）
-            List<ST_PPTN_RPojo> listPptn = rtsqstPptnRData.selectListSL323NoLimit(stcdList, tm, etime);
-            totalFetched = listPptn.size();
+            if (!qxDev.isEmpty()) {
+                // 市气象局：SL323 源，STCD 即站码
+                allPptn.addAll(rtsqstPptnRData.selectListSL323NoLimit(new ArrayList<>(qxDev), tm, etime));
+            }
+            totalFetched = allPptn.size();
 
             new javalog().writelog(
-                    "市气象局雨量补录：拉取源数据 " + totalFetched + " 条",
+                    "雨量补录修正：拉取源数据 " + totalFetched + " 条",
                     filePathName, "SWZZServiceYL_BL");
 
-            // 4. 分批更新（仅更新已存在的记录，不插入新记录）
-            if (!listPptn.isEmpty()) {
+            // 4. 分批 MERGE upsert（存在更新、不存在插入）
+            if (!allPptn.isEmpty()) {
                 int batchSize = 500;
-                int batches = (listPptn.size() + batchSize - 1) / batchSize;
-                for (int i = 0; i < listPptn.size(); i += batchSize) {
-                    int end = Math.min(i + batchSize, listPptn.size());
-                    List<ST_PPTN_RPojo> batch = listPptn.subList(i, end);
+                int batches = (allPptn.size() + batchSize - 1) / batchSize;
+                for (int i = 0; i < allPptn.size(); i += batchSize) {
+                    int end = Math.min(i + batchSize, allPptn.size());
+                    List<ST_PPTN_RPojo> batch = allPptn.subList(i, end);
                     try {
-                        int affected = rtsqstPptnRData.updatePptnBatch(batch);
-                        totalAffected += affected;
+                        totalAffected += rtsqstPptnRData.upsertAll(batch);
                     } catch (Exception e) {
                         new javalog().writelog(
-                                "市气象局雨量补录 upsert 第" + ((i / batchSize) + 1) + "/" + batches + "批报错：" + e.getMessage(),
+                                "雨量补录修正 upsert 第" + ((i / batchSize) + 1) + "/" + batches + "批报错：" + e.getMessage(),
                                 filePathName, "SWZZServiceYL_BL");
-                        errors.add("批量更新第" + ((i / batchSize) + 1) + "批: " + e.getMessage());
+                        errors.add("批量 upsert 第" + ((i / batchSize) + 1) + "批: " + e.getMessage());
                     }
                 }
             }
 
         } catch (Exception e) {
             new javalog().writelog(
-                    "市气象局雨量补录异常：" + e.getMessage(),
+                    "雨量补录修正异常：" + e.getMessage(),
                     filePathName, "SWZZServiceYL_BL");
             errors.add("全局异常: " + e.getMessage());
         }
 
         new javalog().writelog(
-                "市气象局雨量补录完成：站点数="
-                        + (result.containsKey("stationCount") ? result.get("stationCount") : "?")
-                        + "，拉取=" + totalFetched + "，更新=" + totalAffected,
+                "雨量补录修正完成：站点数=" + stationCount + "，拉取=" + totalFetched
+                        + "，更新/插入=" + totalAffected,
                 filePathName, "SWZZServiceYL_BL");
 
         result.put("fetchedCount", totalFetched);
         result.put("affectedCount", totalAffected);
-        result.put("stationCount", result.containsKey("stationCount") ? result.get("stationCount") : 0);
+        result.put("stationCount", stationCount);
         result.put("timeWindow", tm + " ~ " + etime);
+        result.put("errors", errors);
+        return result;
+    }
+
+    /**
+     * 闸泵工情（ST_GATE_R）历史补录：指定站点 + 时间范围强制回拉并 upsert（存在更新、不存在插入）。
+     * 用于断点超过 MAX_LOOKBACK_DAYS 天的老缺口，或人工指定某段历史。
+     *
+     * @param mtype    数据来源："水利中心"(水闸) / "市排水中心"(泵站)，null 或空则两个都补
+     * @param stime    开始时间 yyyy-MM-dd HH:mm:ss
+     * @param etime    结束时间 yyyy-MM-dd HH:mm:ss
+     * @param stcdList 站点列表，null 或空则补全部
+     * @return 补录统计结果 Map（stationCount/affectedCount/details/errors）
+     */
+    public Map<String, Object> repairGateData(String mtype, String stime, String etime, List<String> stcdList) {
+        Map<String, Object> result = new HashMap<>();
+        int totalAffected = 0;
+        List<String> errors = new ArrayList<>();
+        List<Map<String, Object>> details = new ArrayList<>();
+
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+        LocalDateTime winStart;
+        LocalDateTime winEnd;
+        try {
+            winStart = LocalDateTime.parse(stime, formatter);
+            winEnd = LocalDateTime.parse(etime, formatter);
+        } catch (Exception e) {
+            result.put("error", "时间格式错误，应为 yyyy-MM-dd HH:mm:ss");
+            return result;
+        }
+        if (!winStart.isBefore(winEnd)) {
+            result.put("error", "开始时间必须早于结束时间");
+            return result;
+        }
+
+        List<String> sourceList = (mtype != null && !mtype.isEmpty())
+                ? Arrays.asList(mtype)
+                : Arrays.asList("水利中心", "市排水中心");
+
+        // type=3 工情站点
+        List<V_ST_STBPRP_BTZDto> stations = rtsqstStbprpBData.GetSyncSTCD(
+                (stcdList != null && !stcdList.isEmpty()) ? stcdList : null,
+                Arrays.asList("3"), "1", sourceList);
+
+        if (stations == null || stations.isEmpty()) {
+            result.put("stationCount", 0);
+            result.put("affectedCount", 0);
+            result.put("details", details);
+            result.put("errors", errors);
+            return result;
+        }
+
+        for (V_ST_STBPRP_BTZDto station : stations) {
+            String stcd = station.getStcd();
+            String stnm = station.getStnm();
+            String source = station.getSource();
+            String tab = station.getTab();
+            int affected = 0;
+
+            // 非工情表 或 站码缺失的站直接跳过
+            if (!"st_gate_r".equals(tab) || stcd == null || stcd.trim().isEmpty()) {
+                continue;
+            }
+
+            try {
+                WindowResult wr = new WindowResult();
+                if ("水利中心".equals(source)) {
+                    double sfq = station.getSfq() != null ? station.getSfq() : 0;
+                    wr = fetchAndSaveGateWindow(stcd, stnm, sfq, winStart, winEnd);
+                } else if ("市排水中心".equals(source)) {
+                    wr = fetchAndSaveBengWindow(stcd, stnm, winStart, winEnd);
+                }
+                affected = wr.getGateRows();
+                totalAffected += affected;
+
+                // 直接写回本窗口拉到的最新数据时间（工情/水位都算），不再查表
+                if (wr.getMaxTm() != null) {
+                    rtsqstStbprpBStcdData.UpdateWaterDataGate(station.getType(), stcd, wr.getMaxTm());
+                }
+                // 按站点增量刷新最新表（轻量，避免 upsertAll 全表扫描在达梦上触发“undo版本太旧”）
+                rtsqstGateRnewData.upsertByStcdTm(stcd, stime);
+                new javalog().writelog("闸泵工情补录：" + stnm + "(" + stcd + ")[来源:" + source + "] 入库" + affected + "条",
+                        filePathName, "SWZZServiceGate_BL");
+            } catch (Exception e) {
+                new javalog().writelog("闸泵工情补录异常：" + stnm + "(" + stcd + ")[来源:" + source + "] - " + e.getMessage(),
+                        filePathName, "SWZZServiceGate_BL");
+                errors.add(stnm + "(" + stcd + "): " + e.getMessage());
+            }
+
+            Map<String, Object> detail = new HashMap<>();
+            detail.put("stcd", stcd);
+            detail.put("admauth", station.getAdmauth());
+            detail.put("stnm", stnm);
+            detail.put("source", source);
+            detail.put("affected", affected);
+            details.add(detail);
+        }
+
+        result.put("stationCount", stations.size());
+        result.put("affectedCount", totalAffected);
+        result.put("details", details);
         result.put("errors", errors);
         return result;
     }

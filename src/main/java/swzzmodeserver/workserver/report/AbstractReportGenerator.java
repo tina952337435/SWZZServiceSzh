@@ -3,6 +3,7 @@ package swzzmodeserver.workserver.report;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import swzzmodeserver.tools.DocxReplaceUtil;
 import swzzmodeserver.tools.PdfUtil;
 import swzzmodeserver.workserver.data.swzzflood.XQKB_LISTData;
 import swzzmodeserver.workserver.pojo.swzzflood.XQKB_LISTPojo;
@@ -57,6 +58,10 @@ public abstract class AbstractReportGenerator implements IReportGenerator {
         if (!templateFile.exists()) {
             throw new RuntimeException("模板文件不存在: " + templatePath);
         }
+        // 模板若带修订痕迹（w:ins/w:del）先清掉：修订会把占位符拆成多个 run 导致替换不上，
+        // 生成的报表也会带着修订标记。无修订时原样返回模板文件。
+        templateFile = DocxReplaceUtil.stripTrackedChanges(templateFile);
+
         // 模板内嵌字体压缩比极高，调低 POI 防 zip bomb 检测阈值
         org.apache.poi.openxml4j.util.ZipSecureFile.setMinInflateRatio(0.001);
         XWPFDocument doc = new XWPFDocument(new FileInputStream(templateFile));
@@ -210,13 +215,24 @@ public abstract class AbstractReportGenerator implements IReportGenerator {
         private java.util.Map<String, String> placeholders;
         private java.util.List<String[]> tableData;
         private java.util.List<String[]> table2Data;
+        private java.util.List<String[]> table3Data;
+        /** 表4 太湖流域水位统计表：第0行为表头年份，其后每行一个代表站（7 列） */
+        private java.util.List<String[]> table4Data;
+        /** 表5 长江中下游水情统计表：第0行为表头年份，其后每行一个代表站（9 列） */
+        private java.util.List<String[]> table5Data;
         private java.util.Map<String, ImageInfo> images;
+        /** 逐场暴雨「文字 + 等值面图 + 图题」块（月报降水章节，数量随当月暴雨场次变化） */
+        private java.util.List<RainBlock> rainBlocks;
 
         public ReportData() {
             this.placeholders = new java.util.LinkedHashMap<>();
             this.tableData = new java.util.ArrayList<>();
             this.table2Data = new java.util.ArrayList<>();
+            this.table3Data = new java.util.ArrayList<>();
+            this.table4Data = new java.util.ArrayList<>();
+            this.table5Data = new java.util.ArrayList<>();
             this.images = new java.util.LinkedHashMap<>();
+            this.rainBlocks = new java.util.ArrayList<>();
         }
 
         public String getTitle() { return title; }
@@ -231,13 +247,45 @@ public abstract class AbstractReportGenerator implements IReportGenerator {
         public void setTableData(java.util.List<String[]> tableData) { this.tableData = tableData; }
         public java.util.List<String[]> getTable2Data() { return table2Data; }
         public void setTable2Data(java.util.List<String[]> table2Data) { this.table2Data = table2Data; }
+        public java.util.List<String[]> getTable3Data() { return table3Data; }
+        public void setTable3Data(java.util.List<String[]> table3Data) { this.table3Data = table3Data; }
+        public java.util.List<String[]> getTable4Data() { return table4Data; }
+        public void setTable4Data(java.util.List<String[]> table4Data) { this.table4Data = table4Data; }
+        public java.util.List<String[]> getTable5Data() { return table5Data; }
+        public void setTable5Data(java.util.List<String[]> table5Data) { this.table5Data = table5Data; }
         public java.util.Map<String, ImageInfo> getImages() { return images; }
         public void setImages(java.util.Map<String, ImageInfo> images) { this.images = images; }
+        public java.util.List<RainBlock> getRainBlocks() { return rainBlocks; }
+        public void setRainBlocks(java.util.List<RainBlock> rainBlocks) { this.rainBlocks = rainBlocks; }
 
         public void addPlaceholder(String key, String value) { this.placeholders.put(key, value); }
         public void addTableRow(String[] row) { this.tableData.add(row); }
         public void addImage(String placeholder, String path, String caption) {
             this.images.put(placeholder, new ImageInfo(path, caption));
+        }
+        public void addRainBlock(RainBlock block) { this.rainBlocks.add(block); }
+
+        /**
+         * 一场暴雨：一段说明文字 + 一张等值面图 + 一行图题。
+         * 对应模板中 $XQKB_BYNUMBER$ 所在段落，生成时按场次数量展开（可能 0 场，也可能十几场）。
+         */
+        public static class RainBlock {
+            private String text;
+            private String imagePath;
+            private String caption;
+
+            public RainBlock() {}
+            public RainBlock(String text, String imagePath, String caption) {
+                this.text = text;
+                this.imagePath = imagePath;
+                this.caption = caption;
+            }
+            public String getText() { return text; }
+            public void setText(String text) { this.text = text; }
+            public String getImagePath() { return imagePath; }
+            public void setImagePath(String imagePath) { this.imagePath = imagePath; }
+            public String getCaption() { return caption; }
+            public void setCaption(String caption) { this.caption = caption; }
         }
 
         public static class ImageInfo {

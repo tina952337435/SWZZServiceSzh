@@ -3,6 +3,7 @@ package swzzmodeserver.workserver.data.swzzrtsq;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import swzzmodeserver.workserver.pojo.swzzrtsq.ST_RVEVS_RPojo;
+import swzzmodeserver.workserver.pojo.swzzrtsq.ST_RVEVS_RTopNParam;
 
 import java.util.List;
 
@@ -45,6 +46,33 @@ public interface ST_RVEVS_RData {
     List<ST_RVEVS_RPojo> selectListByTimeRange(
             @Param(value = "stime") String stime,
             @Param(value = "etime") String etime);
+
+    /**
+     * 多年历史时段对比查询：IDTM（截止后的次日零点）在 SQL 里减一天，直接返回数据日期
+     * 与 ST_RVAV_RData.selectCompareList 口径一致，保证两张表的日数据落在同一自然日
+     * @param stcdList 站点编码列表
+     * @param sttdrcd 统计时段标志（1=一日）
+     * @param stime 数据日期开始 yyyy-MM-dd HH:mm:ss
+     * @param etime 数据日期结束 yyyy-MM-dd HH:mm:ss
+     * @return 日极值列表（IDTM 为数据日期）
+     */
+    List<ST_RVEVS_RPojo> selectExtremeCompareList(
+            @Param(value = "stcdList") List<String> stcdList,
+            @Param(value = "sttdrcd") String sttdrcd,
+            @Param(value = "stime") String stime,
+            @Param(value = "etime") String etime);
+
+    /**
+     * 每站取日最高水位前 N 条 + 日最低水位前 N 条，按名次一一对齐（ROW_NUMBER 窗口函数在库内完成排名）
+     * @param stcdList 站点编码列表
+     * @param ranges 时间区间集合（可多段，非汛期一年两段）
+     * @param topN 每站最高/最低各取前 N 条
+     * @return 每站 N 条记录：RN(名次)、HTZ/HTZTM(最高前N)、LTZ/LTZTM(最低前N)
+     */
+    List<ST_RVEVS_RPojo> selectTopNExtreme(
+            @Param(value = "stcdList") List<String> stcdList,
+            @Param(value = "ranges") List<ST_RVEVS_RTopNParam.TimeRange> ranges,
+            @Param(value = "topN") Integer topN);
 
     /**
      * 批量插入

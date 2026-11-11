@@ -31,6 +31,7 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Array;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
@@ -2069,6 +2070,98 @@ public class GetWaterViewNewController {
         }
     }
 
+    // 多站同期水位对比（多站水情透视，参考 queryDRPDUOZHANList）
+    @RequestMapping("/queryBySWDuoZhanList")
+    public ResultUtils queryBySWDuoZhanList(@RequestBody ColumnName param) {
+        StopWatch watch = new StopWatch();
+        watch.start();
+        Date date = new Date(new Date().getTime() - 24 * 60 * 60 * 1000);
+        String stime = DateUtil.dateFormat(date, "yyyy-MM-dd HH:mm:ss"),
+                etime = DateUtil.dateFormat(new Date(), "yyyy-MM-dd HH:mm:ss"), pathname = "";
+        List<String> stcdList = new ArrayList<>();
+        String mtype = "";
+        if (null != param.getPathname()) {
+            pathname = param.getPathname();
+        }
+        if (null != param.getStcd()) {
+            stcdList = Arrays.asList(param.getStcd().split(","));
+        }
+        if (null != param.getStime()) {
+            stime = param.getStime();
+        }
+        if (null != param.getEtime()) {
+            etime = param.getEtime();
+        }
+        if (null != param.getDatasource()) {
+            mtype = param.getDatasource();
+        }
+
+        // 查询基础站信息（列头：站码:站名）
+        List<ST_STBPRP_BPojo> stStbprpBList = stbprpBData.selectList(stcdList, null);
+        Map<String, String> stnmMap = new HashMap<>();
+        if (null != stStbprpBList) {
+            for (ST_STBPRP_BPojo b : stStbprpBList) {
+                if (b.getSTCD() != null) {
+                    stnmMap.put(b.getSTCD(), b.getSTNM());
+                }
+            }
+        }
+
+        // 按时间类型取多站水位过程（day=每日8时，hour=整点，其它=5分钟）
+        List<GetWaterViewNewPojo> mList;
+        if ("day".equalsIgnoreCase(pathname)) {
+            mList = server.selectListByHisIsDay(stcdList, stime, etime, mtype);
+        } else if ("hour".equalsIgnoreCase(pathname)) {
+            mList = server.selectListByHisIsHouse(stcdList, stime, etime, mtype);
+        } else {
+            mList = server.selectListByHisIsTime(stcdList, stime, etime, mtype);
+        }
+
+        Map<String, Object> map = new HashMap<>();
+        List<String> stcdListnm = new ArrayList<>();
+        List<Map<String, Object>> mapList = new ArrayList<>();
+        // 列头：站码:站名（按传入站码顺序）
+        for (String stcd : stcdList) {
+            stcdListnm.add(stcd + ":" + stnmMap.getOrDefault(stcd, stcd));
+        }
+
+        if (null != mList && mList.size() > 0) {
+            // 按时间分组，铺成「时间 × 站点」透视表
+            List<String> finalStcdList = stcdList;
+            LinkedHashMap<String, List<GetWaterViewNewPojo>> groupedByTm = mList.stream()
+                    .filter(p -> p.getTM() != null)
+                    .sorted(Comparator.comparing(GetWaterViewNewPojo::getTM))
+                    .collect(Collectors.groupingBy(GetWaterViewNewPojo::getTM, LinkedHashMap::new, Collectors.toList()));
+            groupedByTm.forEach((finaTime, listByTm) -> {
+                Map<String, Object> row = new HashMap<>();
+                row.put("tm", finaTime);
+                // 当前时间组内构建 STCD -> UPZ 查找表，避免逐站全量扫描
+                Map<String, Double> stcdZMap = new HashMap<>();
+                for (GetWaterViewNewPojo pojo : listByTm) {
+                    if (pojo.getSTCD() != null && !CommonUtills.isEmpty(pojo.getUPZ())) {
+                        try {
+                            stcdZMap.put(pojo.getSTCD(), Double.valueOf(pojo.getUPZ()));
+                        } catch (Exception ignored) {
+                        }
+                    }
+                }
+                for (String stcd : finalStcdList) {
+                    row.put(stcd + "upz", stcdZMap.get(stcd));
+                }
+                mapList.add(row);
+            });
+        }
+        map.put("listSTCD", stcdListnm);
+        map.put("list", mapList);
+        JSONObject json = new JSONObject(map);
+        watch.stop();
+        if (mapList.size() > 0) {
+            return new ResultUtils<>(json, "操作成功", true, mapList.size(), watch.getTime());
+        } else {
+            return new ResultUtils<>(json, "操作成功", false, mapList.size(), watch.getTime());
+        }
+    }
+
     /*
      * 数据同步接口
      */
@@ -2143,22 +2236,56 @@ public class GetWaterViewNewController {
     }
 
     /**
-     * 市气象局雨量补录同步接口
-     * 每3分钟由外部定时器调用，查询所有市气象局站点指定时间段的雨量数据
-     * 仅更新已存在的 (STCD, TM) 记录，不插入新记录
+     * 闸泵工情（ST_GATE_R）历史补录接口：指定站点 + 时间范围强制回拉并 upsert（存在更新、不存在插入）。
+     * datasource 传"水利中心"(水闸) 或 "市排水中心"(泵站)，不传则两个都补。
+     */
+    @RequestMapping("/repairGateData")
+    public ResultUtils repairGateData(@RequestBody ColumnName param) {
+        StopWatch watch = new StopWatch();
+        watch.start();
+
+        String mtype = param.getDatasource();
+        String stime = param.getStime();
+        String etime = param.getEtime();
+        List<String> stcdList = new ArrayList<>();
+        if (param.getStcd() != null && !param.getStcd().isEmpty()) {
+            stcdList = Arrays.asList(param.getStcd().split(","));
+        }
+
+        if (stime == null || stime.isEmpty() || etime == null || etime.isEmpty()) {
+            return new ResultUtils<>(null, "开始时间和结束时间不能为空", false, 0L, watch.getTime());
+        }
+
+        Map<String, Object> result = tongbuServer.repairGateData(mtype, stime, etime, stcdList);
+        watch.stop();
+        int affected = (int) result.getOrDefault("affectedCount", 0);
+        return new ResultUtils<>(result, "闸泵工情补录完成", true, affected, watch.getTime());
+    }
+
+    /**
+     * 雨量补录修正接口（市气象局 + 上海水文总站，存在更新、不存在插入）
+     * 定时器周期调用可只传 hours；也可传 source/stcd 指定数据来源和站点
      *
-     * @param stime 基准时间（查询窗口结束时间），不传则取当前时间，格式 yyyy-MM-dd HH:mm:ss
-     * @param hours 往前回看小时数，默认 4
+     * @param stime  基准时间（窗口结束时间），选填，不传取当前时间
+     * @param source 数据来源（单位），逗号分隔，如"市气象局"/"上海水文总站"，选填，不传两个都查
+     * @param stcd   站码，逗号分隔，选填
+     * @param hours  往前回看小时数，默认 4
      */
     @RequestMapping("/syncRecentPptnQixiang")
     public ResultUtils syncRecentPptnQixiang(
             @RequestParam(required = false) String stime,
+            @RequestParam(required = false) String source,
+            @RequestParam(required = false) String stcd,
             @RequestParam(required = false, defaultValue = "4") int hours) {
         StopWatch watch = new StopWatch();
         watch.start();
-        new javalog().writelog("进入市气象局雨量补录同步接口：stime=" + stime + ", hours=" + hours,
-                templatefilepath, "SWZZServiceYL_BL");
-        Map<String, Object> resultMap = tongbuServer.syncRecentPptnQixiang(stime, hours);
+        List<String> stcdList = new ArrayList<>();
+        if (stcd != null && !stcd.isEmpty()) {
+            stcdList = Arrays.asList(stcd.split(","));
+        }
+        new javalog().writelog("进入雨量补录修正接口：stime=" + stime + ", source=" + source + ", hours=" + hours
+                + ", stcd=" + stcd, templatefilepath, "SWZZServiceYL_BL");
+        Map<String, Object> resultMap = tongbuServer.syncRecentPptnQixiang(stime, source, hours, stcdList);
         watch.stop();
         int fetchedCount = (int) resultMap.getOrDefault("fetchedCount", 0);
         return new ResultUtils<>(resultMap, "补录同步完成", true, fetchedCount, watch.getTime());
@@ -2508,6 +2635,195 @@ public class GetWaterViewNewController {
         });
 
         return new ResultUtils<>(null, "均值整理已提交后台执行", true, 0, 0);
+    }
+
+    /**
+     * 单站多年水位对比
+     *
+     * 与 SWZZ_RTSQ_RAINSTORMDAY/multiYearRainAnalysis 同构，数据源换成水位过程数据
+     * （getWaterViewRiver/Was/Tide/Pump 视图，UPZ 为水位，单位米）。
+     *
+     * 传参（POST，JSON body）：
+     *   stcd：站码（单站）
+     *   years：年份列表，如 [2025,2026]
+     *   bgTime：开始日期 MM-dd，如 09-09
+     *   endTime：结束日期 MM-dd，如 10-09
+     *   pathname：时间类型，day=每日8时，minute=5分钟过程数据（缺省按 day 处理）
+     *
+     * 返回 data 内：
+     *   years 年份列表（列头）
+     *   list  逐时间对比行：tm(MM-dd 或 MM-dd HH:mm)/{年份}水位/max(最大值)/avg(平均值)
+     *         无数据的年份列为 null 且不参与 max/avg；某时间点所有年份都无数据则整行不返回
+     */
+    @RequestMapping("/multiYearWaterLevelAnalysis")
+    public ResultUtils multiYearWaterLevelAnalysis(@RequestBody MultiYearWaterLevelPojo param) {
+        StopWatch watch = new StopWatch();
+        watch.start();
+
+        String stcd = param.getStcd();
+        List<Integer> years = param.getYears();
+        String bgTime = param.getBgTime();
+        String endTime = param.getEndTime();
+        String pathname = param.getPathname();
+
+        if (CommonUtills.isEmpty(stcd) || years == null || years.isEmpty()
+                || CommonUtills.isEmpty(bgTime) || CommonUtills.isEmpty(endTime)) {
+            watch.stop();
+            return new ResultUtils<>(new HashMap<>(), "参数不能为空", false, 0, watch.getTime());
+        }
+
+        // 时间类型：day=每日8时，minute=5分钟过程数据（缺省按 day）
+        boolean isDay = !"minute".equalsIgnoreCase(pathname);
+
+        List<String> stcdList = new ArrayList<>();
+        stcdList.add(stcd.trim());
+
+        DateTimeFormatter ymdFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+        DateTimeFormatter mdFmt = DateTimeFormatter.ofPattern("MM-dd");
+        DateTimeFormatter ymdhmsFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+        DateTimeFormatter mdhmsFmt = DateTimeFormatter.ofPattern("MM-dd HH:mm");
+
+        // 生成时间轴（跨年自动回绕，锚定 2000 年）
+        List<String> axis = new ArrayList<>();
+        if (isDay) {
+            LocalDate axisStart = LocalDate.parse("2000-" + bgTime, ymdFmt);
+            LocalDate axisEnd = LocalDate.parse("2000-" + endTime, ymdFmt);
+            if (axisEnd.isBefore(axisStart)) {
+                axisEnd = axisEnd.plusYears(1);
+            }
+            for (LocalDate d = axisStart; !d.isAfter(axisEnd); d = d.plusDays(1)) {
+                axis.add(d.format(mdFmt));
+            }
+        } else {
+            LocalDateTime axisStart = LocalDateTime.parse("2000-" + bgTime + " 00:00:00", ymdhmsFmt);
+            LocalDateTime axisEnd = LocalDateTime.parse("2000-" + endTime + " 23:59:59", ymdhmsFmt);
+            if (axisEnd.isBefore(axisStart)) {
+                axisEnd = axisEnd.plusYears(1);
+            }
+            for (LocalDateTime t = axisStart; !t.isAfter(axisEnd); t = t.plusMinutes(5)) {
+                axis.add(t.format(mdhmsFmt));
+            }
+        }
+
+        // 按年份查询水位，构建 年份 -> (时间轴 key -> 水位)
+        String dayhour = isDay ? "DAY" : "";
+        Map<String, Map<String, Double>> yearZMap = new LinkedHashMap<>();
+        for (Integer year : years) {
+            LocalDate start = LocalDate.parse(year + "-" + bgTime, ymdFmt);
+            LocalDate end = LocalDate.parse(year + "-" + endTime, ymdFmt);
+            if (end.isBefore(start)) {
+                end = end.plusYears(1);
+            }
+            String stime = start.format(ymdFmt) + " 00:00:00";
+            String etime = end.format(ymdFmt) + " 23:59:59";
+
+            Map<String, Double> tmZ = new HashMap<>();
+            for (GetWaterViewNewPojo p : queryAllWaterView(stcdList, stime, etime, dayhour)) {
+                String tm = p.getTM();
+                if (tm == null || tm.length() < 16) {
+                    continue;
+                }
+                Double z = parseZ(p.getUPZ());
+                if (z == null) {
+                    continue;
+                }
+                String key = isDay ? tm.substring(5, 10) : tm.substring(5, 16);
+                if (!tmZ.containsKey(key)) {
+                    tmZ.put(key, z);
+                }
+            }
+            yearZMap.put(String.valueOf(year), tmZ);
+        }
+
+        // 组装结果行：tm、各年份水位、最大值、平均值
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (String key : axis) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("tm", key);
+            double max = 0.0;
+            double sum = 0.0;
+            int cnt = 0;
+            boolean hasMax = false;
+            for (Integer year : years) {
+                Double v = yearZMap.get(String.valueOf(year)).get(key);
+                if (v == null) {
+                    row.put(String.valueOf(year), null);
+                } else {
+                    row.put(String.valueOf(year), v);
+                    if (!hasMax || v > max) {
+                        max = v;
+                        hasMax = true;
+                    }
+                    sum += v;
+                    cnt++;
+                }
+            }
+            // 某时间点所有年份都无数据，整行不返回
+            if (cnt == 0) {
+                continue;
+            }
+            row.put("max", round2(max));
+            row.put("avg", round2(sum / cnt));
+            list.add(row);
+        }
+
+        List<String> yearStrs = new ArrayList<>();
+        for (Integer year : years) {
+            yearStrs.add(String.valueOf(year));
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("years", yearStrs);
+        result.put("list", list);
+
+        watch.stop();
+        if (list.size() > 0) {
+            return new ResultUtils<>(result, "操作成功", true, list.size(), watch.getTime());
+        } else {
+            return new ResultUtils<>(result, "操作成功", false, list.size(), watch.getTime());
+        }
+    }
+
+    /**
+     * 依次查询四类水位视图（河道/水质/潮位/泵站），同一站只会命中其中一类，合并返回
+     */
+    private List<GetWaterViewNewPojo> queryAllWaterView(List<String> stcdList, String stime, String etime,
+            String dayhour) {
+        List<GetWaterViewNewPojo> all = new ArrayList<>();
+        List<GetWaterViewNewPojo> river = data.queryByRiver(stcdList, stime, etime, dayhour, "");
+        if (river != null) {
+            all.addAll(river);
+        }
+        List<GetWaterViewNewPojo> was = data.queryByWas(stcdList, stime, etime, dayhour, "");
+        if (was != null) {
+            all.addAll(was);
+        }
+        List<GetWaterViewNewPojo> tide = data.queryByTide(stcdList, stime, etime, dayhour, "");
+        if (tide != null) {
+            all.addAll(tide);
+        }
+        List<GetWaterViewNewPojo> pump = data.queryByPump(stcdList, stime, etime, dayhour, "");
+        if (pump != null) {
+            all.addAll(pump);
+        }
+        return all;
+    }
+
+    /**
+     * 解析水位字符串为 Double，空串/非法值返回 null（视为无数据）
+     */
+    private Double parseZ(String upz) {
+        if (upz == null || upz.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            return Double.parseDouble(upz.trim());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private Double round2(double v) {
+        return BigDecimal.valueOf(v).setScale(2, RoundingMode.HALF_UP).doubleValue();
     }
 
 }

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.swzzrtsq.ST_RVEVS_R_HData">
+    <!-- 批量 MERGE：原子 upsert，基于联合主键 (STCD, IDTM) -->
+    <insert id="upsertAll" parameterType="swzzmodeserver.workserver.pojo.swzzrtsq.ST_RVEVS_RPojo">
+        MERGE INTO ST_RVEVS_R_H t
+        USING (
+            <foreach collection="quPojo" item="pojo" separator=" UNION ALL ">
+                SELECT
+                    #{pojo.STCD, jdbcType=VARCHAR} AS STCD,
+                    #{pojo.IDTM, jdbcType=VARCHAR} AS IDTM,
+                    #{pojo.HTZ, jdbcType=DOUBLE} AS HTZ,
+                    #{pojo.LTZ, jdbcType=DOUBLE} AS LTZ,
+                    #{pojo.MXQ, jdbcType=DOUBLE} AS MXQ,
+                    #{pojo.MNQ, jdbcType=DOUBLE} AS MNQ,
+                    #{pojo.HTZTM, jdbcType=VARCHAR} AS HTZTM,
+                    #{pojo.LTZTM, jdbcType=VARCHAR} AS LTZTM,
+                    #{pojo.MXQTM, jdbcType=VARCHAR} AS MXQTM,
+                    #{pojo.MNQTM, jdbcType=VARCHAR} AS MNQTM
+                FROM DUAL
+            </foreach>
+        ) s ON (t.STCD = s.STCD AND t.IDTM = s.IDTM)
+        WHEN MATCHED THEN UPDATE SET
+            HTZ = s.HTZ, HTZTM = s.HTZTM, LTZ = s.LTZ, LTZTM = s.LTZTM,
+            MXQ = s.MXQ, MXQTM = s.MXQTM, MNQ = s.MNQ, MNQTM = s.MNQTM
+        WHEN NOT MATCHED THEN INSERT
+            (STCD, IDTM, HTZ, HTZTM, LTZ, LTZTM, MXQ, MXQTM, MNQ, MNQTM)
+            VALUES (s.STCD, s.IDTM, s.HTZ, s.HTZTM, s.LTZ, s.LTZTM, s.MXQ, s.MXQTM, s.MNQ, s.MNQTM)
+    </insert>
+</mapper>

@@ -21,4 +21,6 @@ public interface ES_PUMP_BData {
     Integer insertALL(@Param(value = "objList") List<ES_PUMP_BPojo> objList);
 
     Integer selectCount(@Param(value = "ID") String ID);
+
+    ES_PUMP_BPojo selectByZhanid(@Param(value = "zhanid") String zhanid);
 }

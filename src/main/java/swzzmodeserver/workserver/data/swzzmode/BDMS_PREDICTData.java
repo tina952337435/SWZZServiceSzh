@@ -31,6 +31,11 @@ public interface BDMS_PREDICTData {
 
         Integer updateALL(@Param(value = "objList") List<BDMS_PREDICTPojo> objList);
 
+        /**
+         * 取包含指定站点、指定数据类型的最新一次预报方案（按预报起点取最新）
+         */
+        String selectLatestPlan(@Param("dataType") String dataType, @Param("stcdlist") List<String> stcdlist);
+
         Integer selectCount(@Param(value = "ID") String ID, @Param(value = "stime") String stime,
                         @Param(value = "etime") String etime,
                         @Param("PLAN_N") List<String> PLAN_N,

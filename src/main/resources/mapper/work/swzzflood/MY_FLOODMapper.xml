@@ -34,6 +34,9 @@
             <if test="YEAR != null and YEAR != ''">
                 YEAR,
             </if>
+            <if test="DRP != null">
+                DRP,
+            </if>
         </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="ID != null and ID != ''">
@@ -53,6 +56,9 @@
             </if>
             <if test="YEAR != null and YEAR != ''">
                 #{YEAR},
+            </if>
+            <if test="DRP != null">
+                DRP,
             </if>
         </trim>
     </insert>
@@ -74,6 +80,9 @@
             <if test="YEAR != null and YEAR != ''">
                 YEAR = #{YEAR},
             </if>
+            <if test="DRP != null">
+                DRP= #{DRP},
+            </if>
         </set>
         where ID = #{ID}
     </update>
@@ -87,7 +96,8 @@
             ETM,
             NOTE,
             TYPEID,
-            YEAR
+            YEAR,
+            DRP
             ) values
         <foreach collection="bpPojo" item="obj" separator=",">
             (
@@ -96,7 +106,8 @@
             #{obj.ETM},
             #{obj.NOTE},
             #{obj.TYPEID},
-            #{obj.YEAR}
+            #{obj.YEAR},
+            #{obj.DRP}
             )
         </foreach>
     </insert>
@@ -118,6 +129,9 @@
                 </if>
                 <if test="obj.YEAR != null and obj.YEAR != ''">
                     YEAR = #{obj.YEAR},
+                </if>
+                <if test="obj.DRP != null">
+                    DRP = #{obj.DRP},
                 </if>
             </set>
             where ID = #{obj.ID}

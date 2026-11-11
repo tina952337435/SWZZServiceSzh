@@ -26,6 +26,9 @@ public class ReportRequest {
     /** 结束时间 yyyy-MM-dd HH:mm:ss */
     private String etime;
 
+    /** 报表年份（汛期报等按年份拼 6月1日~9月30日，前端传 "2026"） */
+    private String year;
+
     /** 台风路径图本地文件路径 */
     private String typhoonImagePath;
 

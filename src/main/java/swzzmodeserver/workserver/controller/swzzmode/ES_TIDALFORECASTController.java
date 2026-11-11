@@ -359,6 +359,9 @@ public class ES_TIDALFORECASTController {
                     String stime = newTime.format(formatter);
                     String etime = time.plusDays(5).format(formatter);// 加上5天
                     List<TB_TIDE_HIGHLOWPojo> listData = tb_tide_highlowData.selectList(stcdListDan, stime, etime);
+                    listData = listData.stream().filter(u -> {
+                        return u.getNm_state() == 1;// 代表已审核的数据
+                    }).collect(Collectors.toList());
                     ObjectMapper objectMapper = new ObjectMapper();
                     try {
                         String jsonString = objectMapper.writeValueAsString(listData);
@@ -596,7 +599,7 @@ public class ES_TIDALFORECASTController {
                             String scwdatatype = "temperatezone";
                             int resultRows = huishuiApiService.startHuishuiJisuan(maxYBTMString, 24, jydatatype,
                                     gcdatatype,
-                                    scwdatatype, "15");
+                                    scwdatatype, "");// "15"
                             if (resultRows > 0) {
                                 new javalog().writelog(maxYBTMString + "模型计算成功", filePathName);
                             }

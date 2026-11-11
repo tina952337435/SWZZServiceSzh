@@ -94,6 +94,34 @@
             </if>
         </where>
     </select>
+
+    <!-- 最大 60 分钟雨量：60 分钟累计滑动和在库内用窗口函数算，只回最大一条
+         （STCD=站码、TM=60min 起始时间、DRP=60min 累计雨量）。
+         数据为 5 分钟一测，60 分钟 = 当前点 + 后 11 点（共 12 点）。 -->
+    <select id="selectMax60Rain" resultType="swzzmodeserver.workserver.pojo.swzzrtsq.ST_PPTN_RPojo">
+        SELECT STCD, TM, S60 AS DRP FROM (
+            SELECT STCD, TM,
+                   SUM(DRP) OVER (PARTITION BY STCD ORDER BY TM
+                                  ROWS BETWEEN CURRENT ROW AND 11 FOLLOWING) AS S60
+            FROM ST_PPTN_R
+            <where>
+                <if test="stime != null and stime != ''">
+                    <![CDATA[ and TM >= to_date(#{stime},'YYYY-MM-DD HH24:MI:SS') ]]>
+                </if>
+                <if test="etime != null and etime != ''">
+                    <![CDATA[ and TM <= to_date(#{etime},'YYYY-MM-DD HH24:MI:SS') ]]>
+                </if>
+                <if test="stcdList != null and stcdList.size() > 0">
+                    and STCD in
+                    <foreach collection="stcdList" open="(" close=")" item="stcd" separator=",">
+                        #{stcd}
+                    </foreach>
+                </if>
+            </where>
+        )
+        ORDER BY S60 DESC, TM ASC
+        FETCH FIRST 1 ROWS ONLY
+    </select>
     <select id="selectListByTimeNull" resultType="swzzmodeserver.workserver.pojo.swzzrtsq.ST_PPTN_RPojo">
         select STCD,TM,DRP from ST_PPTN_R
         <where>

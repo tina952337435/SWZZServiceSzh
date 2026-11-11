@@ -46,5 +46,16 @@ public interface ST_FLOW_RData {
         @Param(value = "etime") String etime
     );
 
+    /**
+     * 日平均流量（带有效性过滤）：剔除 |Q| 超过 maxQ 的遥测异常值（如蒋古渡 -70 万、+3.6 万的坏值），
+     * 返回每站每日一条，CNT 为该日参与计算的样本数，供调用方剔除采样过稀的日。
+     */
+    List<ST_FLOW_RPojo> selectDayAvgSane(
+        @Param(value = "stcdList") List<String> stcdList,
+        @Param(value = "stime") String stime,
+        @Param(value = "etime") String etime,
+        @Param(value = "maxQ") Double maxQ
+    );
+
 
 }

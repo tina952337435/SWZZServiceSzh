@@ -16,4 +16,7 @@ public class TB_TIDE_HIGHLOWPojo {
     private double nm_valueforecast;
     private String st_flag;
     private double st_smsflag;
+    private int nm_state;
+    private String dt_review_time;
+    private String st_user_id;
 }

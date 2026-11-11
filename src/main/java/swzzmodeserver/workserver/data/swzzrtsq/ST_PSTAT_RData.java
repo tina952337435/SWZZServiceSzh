@@ -32,6 +32,11 @@ public interface ST_PSTAT_RData {
 
     List<ST_PSTAT_RPojo> selectListDayly(@Param(value = "stcdList") List<String> stcdList,@Param(value = "stime") String stime,@Param(value = "etime") String etime,@Param(value = "pathname") List<String> pathname);
 
+    /**
+     * 各站最大日雨量（STTDRCD='1'），按最大雨量降序返回
+     */
+    List<ST_PSTAT_RPojo> selectMaxAccpDay(@Param(value = "stcdList") List<String> stcdList,@Param(value = "stime") String stime,@Param(value = "etime") String etime);
+
     Integer insertAll(@Param(value = "quPojo") List<ST_PSTAT_RPojo> quPojo);
 
     Integer insertOne(ST_PSTAT_RPojo bPojo);

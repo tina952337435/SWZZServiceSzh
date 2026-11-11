@@ -35,7 +35,9 @@ public interface RTSQST_STBPRP_B_STCDData {
 
     Integer UpdateWaterDataFeng(@Param(value = "type") String type);
 
-    Integer UpdateWaterDataGate(@Param(value = "type") String type,@Param(value = "stcd") String stcd,@Param(value = "tm") String tm);    
+    Integer UpdateWaterDataGate(@Param(value = "type") String type,@Param(value = "stcd") String stcd,@Param(value = "tm") String tm);
 
     Integer UpdateWaterDataGateAll(@Param(value = "type") String type,@Param(value = "stcd") String stcd);
+
+    Integer UpdateWaterDataGateAllByType(@Param(value = "type") String type);
 }

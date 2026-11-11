@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.swzzrtsq.ST_PSTAT_R_HData">
+    <!--    各站最大小时雨量及发生时间（IDTM 截止时间 -1h 平移为小时起始），按最大雨量降序 -->
+    <select id="selectMaxAccpHour" resultType="swzzmodeserver.workserver.pojo.swzzrtsq.ST_PSTAT_RPojo">
+        select STCD, ACCP, IDTM from (
+            select STCD,
+                   ACCP,
+                   CONVERT(varchar(19), DATEADD(HOUR, -1, IDTM), 120) as IDTM,
+                   ROW_NUMBER() OVER(PARTITION BY STCD ORDER BY ACCP DESC, IDTM DESC) as rn
+            from ST_PSTAT_R_H
+            <where>
+                <if test="stime != null and stime != ''">
+                    <![CDATA[ and DATEADD(HOUR, -1, IDTM) >= #{stime} ]]>
+                </if>
+                <if test="etime != null and etime != ''">
+                    <![CDATA[ and DATEADD(HOUR, -1, IDTM) <= #{etime} ]]>
+                </if>
+                <if test="stcdList != null and stcdList.size() > 0">
+                    and STCD in
+                    <foreach collection="stcdList" open="(" close=")" item="stcd" separator=",">
+                        #{stcd}
+                    </foreach>
+                </if>
+            </where>
+        ) t where rn = 1
+        order by ACCP desc
+    </select>
+
+    <!-- 批量 MERGE：原子 upsert，基于联合主键 (STCD, IDTM) -->
+    <insert id="upsertAll" parameterType="swzzmodeserver.workserver.pojo.swzzrtsq.ST_PSTAT_RPojo">
+        MERGE INTO ST_PSTAT_R_H t
+        USING (
+            <foreach collection="quPojo" item="pojo" separator=" UNION ALL ">
+                SELECT
+                    #{pojo.STCD, jdbcType=VARCHAR} AS STCD,
+                    #{pojo.IDTM, jdbcType=VARCHAR} AS IDTM,
+                    #{pojo.ACCP, jdbcType=DOUBLE} AS ACCP
+                FROM DUAL
+            </foreach>
+        ) s ON (t.STCD = s.STCD AND t.IDTM = s.IDTM)
+        WHEN MATCHED THEN UPDATE SET
+            ACCP = s.ACCP
+        WHEN NOT MATCHED THEN INSERT
+            (STCD, IDTM, ACCP)
+            VALUES (s.STCD, s.IDTM, s.ACCP)
+    </insert>
+</mapper>

@@ -9,9 +9,9 @@
     </select>
     <insert id="insertOne">
         insert into ES_SLP_BASE
-        (ID, XH, SLP_NAME, AREA, HH_AREA, STCD_LIST, STNM_LIST, YJ_SW, C_SW, XJJ_SW, BZ_SW, FORMULA_A, FORMULA_B, FORMULA_C, XJJ_KR, BZ_KR, PLNL, MXSW_ID, MXKR_ID, JLXS1, JLXS2, BYZD1, BYZD2, LGTD, LTTD, REMARK, MODITIME)
+        (ID, XH, SLP_NAME, AREA, HH_AREA, STCD_LIST, STNM_LIST, YJ_SW, C_SW, XJJ_SW, XJJ_SW2, BZ_SW, BZ_SW2, FORMULA_A, FORMULA_B, FORMULA_C, XJJ_KR, BZ_KR, PLNL, MXSW_ID, MXKR_ID, JLXS1, JLXS2, BYZD1, BYZD2, LGTD, LTTD, D_SWKR, REMARK, MODITIME)
         values
-        (#{ID}, #{XH}, #{SLP_NAME}, #{AREA}, #{HH_AREA}, #{STCD_LIST}, #{STNM_LIST}, #{YJ_SW}, #{C_SW}, #{XJJ_SW}, #{BZ_SW}, #{FORMULA_A}, #{FORMULA_B}, #{FORMULA_C}, #{XJJ_KR}, #{BZ_KR}, #{PLNL}, #{MXSW_ID}, #{MXKR_ID}, #{JLXS1}, #{JLXS2}, #{BYZD1}, #{BYZD2}, #{LGTD}, #{LTTD}, #{REMARK}, sysdate)
+        (#{ID}, #{XH}, #{SLP_NAME}, #{AREA}, #{HH_AREA}, #{STCD_LIST}, #{STNM_LIST}, #{YJ_SW}, #{C_SW}, #{XJJ_SW}, #{XJJ_SW2}, #{BZ_SW}, #{BZ_SW2}, #{FORMULA_A}, #{FORMULA_B}, #{FORMULA_C}, #{XJJ_KR}, #{BZ_KR}, #{PLNL}, #{MXSW_ID}, #{MXKR_ID}, #{JLXS1}, #{JLXS2}, #{BYZD1}, #{BYZD2}, #{LGTD}, #{LTTD}, #{D_SWKR}, #{REMARK}, sysdate)
     </insert>
     <update id="updateOne">
         update ES_SLP_BASE
@@ -25,7 +25,9 @@
             <if test="YJ_SW != null">YJ_SW = #{YJ_SW},</if>
             <if test="C_SW != null">C_SW = #{C_SW},</if>
             <if test="XJJ_SW != null">XJJ_SW = #{XJJ_SW},</if>
+            <if test="XJJ_SW2 != null">XJJ_SW2 = #{XJJ_SW2},</if>
             <if test="BZ_SW != null">BZ_SW = #{BZ_SW},</if>
+            <if test="BZ_SW2 != null">BZ_SW2 = #{BZ_SW2},</if>
             <if test="FORMULA_A != null">FORMULA_A = #{FORMULA_A},</if>
             <if test="FORMULA_B != null">FORMULA_B = #{FORMULA_B},</if>
             <if test="FORMULA_C != null">FORMULA_C = #{FORMULA_C},</if>
@@ -40,6 +42,7 @@
             <if test="BYZD2 != null">BYZD2 = #{BYZD2},</if>
             <if test="LGTD != null">LGTD = #{LGTD},</if>
             <if test="LTTD != null">LTTD = #{LTTD},</if>
+            <if test="D_SWKR != null">D_SWKR = #{D_SWKR},</if>
             <if test="REMARK != null">REMARK = #{REMARK},</if>
             MODITIME = sysdate
         </set>

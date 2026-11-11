@@ -24,8 +24,10 @@ public class TideTjPojo {
     private Double GRZ;       // 保证水位
     private Double WRZFD;     // 超警戒水位幅度
     private Double GRZFD;     // 超保证水位幅度
-    private Double OBHTZ;     // 历史最高水位
+    private Double OBHTZ;     // 历史最高水位（ST_RVFCCH_B.OBHTZ，刷新前的历史极值）
     private String OBHTZTM;   // 历史最高水位发生时间
+    private Double IVHZ;      // 历史最高水位（ST_RVFCCH_B.IVHZ，含本年刷新后的极值）
+    private String IVHZTM;    // 历史最高水位发生时间（IVHZ 对应）
     private Double ZF;        // 水位涨幅
     private Integer WRZCS;    // 超警戒次数
     private Integer WRZTS;    // 潮警天数

@@ -56,4 +56,20 @@ public class ST_RVEVS_RPojo {
      * 最小流量出现时间
      */
     private String MNQTM;
+    /**
+     * 名次（1..N，非表字段）：最高水位按降序、最低水位按升序分别取前 N
+     */
+    private Integer RN;
+    /**
+     * 站名（非表字段，展示用）
+     */
+    private String STNM;
+    /**
+     * 水利片名称（非表字段，展示用）
+     */
+    private String SLP;
+    /**
+     * 行政分区名称（非表字段，展示用）
+     */
+    private String ADDVNM;
 }

@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.swzzflood.ST_YEARAVG_RData">
+    <select id="selectList" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_YEARAVG_RPojo">
+        select * from ST_YEARAVG_R
+        <where>
+            <if test="stcd != null and stcd != ''">
+                and STCD = #{stcd}
+            </if>
+            <if test="type != null and type != ''">
+                and TYPE = #{type}
+            </if>
+            <if test="key != null and key != ''">
+                and REPLACE(TYPE, ' ', '') like '%' || REPLACE(#{key}, ' ', '') || '%'
+            </if>
+        </where>
+        order by "AVG" desc
+    </select>
+    <select id="selectOne" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_YEARAVG_RPojo">
+        select * from ST_YEARAVG_R
+        where STCD = #{STCD} and YEAR = #{YEAR} and TYPE = #{TYPE}
+    </select>
+    <insert id="insertOne">
+        insert into ST_YEARAVG_R
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="STCD != null and STCD != ''">
+                STCD,
+            </if>
+            <if test="YEAR != null">
+                YEAR,
+            </if>
+            <if test="AVG != null">
+                "AVG",
+            </if>
+            <if test="TYPE != null and TYPE != ''">
+                TYPE,
+            </if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="STCD != null and STCD != ''">
+                #{STCD},
+            </if>
+            <if test="YEAR != null">
+                #{YEAR},
+            </if>
+            <if test="AVG != null">
+                #{AVG},
+            </if>
+            <if test="TYPE != null and TYPE != ''">
+                #{TYPE},
+            </if>
+        </trim>
+    </insert>
+    <update id="upDateOne">
+        update ST_YEARAVG_R
+        <set>
+            <if test="AVG != null">
+                "AVG" = #{AVG},
+            </if>
+        </set>
+        where STCD = #{STCD} and YEAR = #{YEAR} and TYPE = #{TYPE}
+    </update>
+    <delete id="deleteOne">
+        delete from ST_YEARAVG_R where STCD = #{STCD} and YEAR = #{YEAR} and TYPE = #{TYPE}
+    </delete>
+
+    <insert id="insertALL" parameterType="swzzmodeserver.workserver.pojo.swzzflood.ST_YEARAVG_RPojo">
+        insert into ST_YEARAVG_R(
+            STCD,
+            YEAR,
+            "AVG",
+            TYPE
+            ) values
+        <foreach collection="bpPojo" item="obj" separator=",">
+            (
+            #{obj.STCD,jdbcType=VARCHAR},
+            #{obj.YEAR,jdbcType=INTEGER},
+            #{obj.AVG,jdbcType=DOUBLE},
+            #{obj.TYPE,jdbcType=VARCHAR}
+            )
+        </foreach>
+    </insert>
+
+    <update id="updateALL" parameterType="list">
+        <foreach collection="bpPojo" open="begin" close=";end;" item="obj" separator=";">
+            update ST_YEARAVG_R
+            <set>
+                <if test="obj.AVG != null">
+                    "AVG" = #{obj.AVG,jdbcType=DOUBLE},
+                </if>
+            </set>
+            where STCD = #{obj.STCD,jdbcType=VARCHAR} and YEAR = #{obj.YEAR,jdbcType=INTEGER} and TYPE = #{obj.TYPE,jdbcType=VARCHAR}
+        </foreach>
+    </update>
+
+    <delete id="deleteALL" parameterType="list">
+        delete from ST_YEARAVG_R where
+        <foreach collection="bpPojo" item="item" separator="or">
+            (
+            STCD = #{item.stcd,jdbcType=VARCHAR}
+            and YEAR = #{item.kID1,jdbcType=INTEGER}
+            and TYPE = #{item.kID2,jdbcType=VARCHAR}
+            )
+        </foreach>
+    </delete>
+</mapper>

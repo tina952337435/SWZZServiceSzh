@@ -230,6 +230,20 @@
         </where>
     </select>
 
+    <!-- 按响应时间取记录：月报「预警情况」统计用（selectList 不返回 DEPTWX，故单独一条） -->
+    <select id="selectStageByTime" resultType="swzzmodeserver.workserver.pojo.swzzdata.EmergencyResponseInfoPojo">
+        SELECT ID, YJD_NUMBER, START_TIME, SIGNAL_STAGE, SIGNAL_LEVEL, DEPTWX
+        FROM EMERGENCY_RESPONSE_INFO
+        <where>
+            <if test="stime != null and stime != ''">
+                <![CDATA[ AND START_TIME >= #{stime} ]]>
+            </if>
+            <if test="etime != null and etime != ''">
+                <![CDATA[ AND START_TIME <= #{etime} ]]>
+            </if>
+        </where>
+    </select>
+
     <!-- 按DEPTWX分组，查询每个区域最新的START_TIME记录（返回全部字段） -->
     <!-- 性能依赖索引: CREATE INDEX idx_deptwx_starttime ON EMERGENCY_RESPONSE_INFO(DEPTWX, START_TIME DESC); -->
     <select id="selectLatestByDeptwx" resultType="swzzmodeserver.workserver.pojo.swzzdata.EmergencyResponseInfoPojo">

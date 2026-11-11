@@ -13,6 +13,10 @@
         select * from ST_RAINYDAY_R
         where STCD = #{STCD} and TM = #{TM}
     </select>
+    <select id="selectByMonthYear" resultType="swzzmodeserver.workserver.pojo.swzzflood.ST_RAINYDAY_RPojo">
+        select * from ST_RAINYDAY_R
+        where MONTH = #{month} and YEAR &gt;= #{year}
+    </select>
     <insert id="insertOne">
         insert into ST_RAINYDAY_R
         <trim prefix="(" suffix=")" suffixOverrides=",">

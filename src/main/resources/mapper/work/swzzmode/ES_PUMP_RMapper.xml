@@ -142,9 +142,13 @@
                 <if test="etime != null and etime != ''">
                     <![CDATA[ and TM <= #{etime} ]]>
                 </if>
+                <if test="wholeHour">
+                    AND TO_CHAR(RLSTM, 'MI') = '00'
+                </if>
             </where>
             GROUP BY STCD, TM
         ) t2
         ON t1.STCD = t2.STCD AND t1.TM = t2.TM AND t1.RLSTM = t2.LATEST_RLSTM
+        ORDER BY t1.TM
     </select>
 </mapper>

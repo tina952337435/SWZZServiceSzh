@@ -57,4 +57,10 @@ public class ES_PUMP_BPojo {
      * 对应列: CONTENT (VARCHAR2)
      */
     private String CONTENT;
+
+    /**
+     * 对应的实测站码
+     * 对应列: ZSTCD (VARCHAR2)
+     */
+    private String ZSTCD;
 }

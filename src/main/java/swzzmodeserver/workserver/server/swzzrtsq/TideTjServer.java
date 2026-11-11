@@ -60,20 +60,49 @@ public class TideTjServer {
     @Autowired
     private ST_RVEVS_RData stRvevsRData;
 
-    public List<TideTjPojo> selectTideTj(String pid, String stime, String etime) {
-        List<TideTjPojo> result = new ArrayList<>();
+    /**
+     * 警戒水位兜底：个别站在 ST_RVFCCH_B 无记录。
+     * 横沙民星(62701600) 用同一站点的旧站码横沙新民(62701620) 的警戒水位 2.40m。
+     */
+    private static final Map<String, Double> WRZ_FALLBACK = new HashMap<>();
 
+    static {
+        WRZ_FALLBACK.put("62701600", 2.40);
+    }
+
+    public List<TideTjPojo> selectTideTj(String pid, String stime, String etime) {
         // 1. 站点分组 -> 站码/站名
         List<ST_STBPRP_B_QUPojo> quList = quData.selectList("", "", null, pid, null);
         if (quList == null || quList.isEmpty()) {
-            return result;
+            return new ArrayList<>();
         }
         List<String> stcdList = quList.stream()
                 .map(ST_STBPRP_B_QUPojo::getSTCD)
                 .filter(Objects::nonNull)
                 .distinct()
                 .collect(Collectors.toList());
-        if (stcdList.isEmpty()) {
+        return selectTideTjByStcds(stcdList, stime, etime);
+    }
+
+    /**
+     * 直接按站码列表计算潮位统计（不按 PID 分组）。
+     * 月报「潮（水）位详述文字」用：代表站是硬编码站码，不在表3 的 PID 分组里，需直接按站码算。
+     */
+    public List<TideTjPojo> selectTideTjByStcds(List<String> stcdList, String stime, String etime) {
+        return selectTideTjByStcds(stcdList, stime, etime, false);
+    }
+
+    /**
+     * 直接按站码列表计算潮位统计。
+     *
+     * @param dailyExtreme 内河站（非 ST_TIDE_R 站）的最高/最低水位是否取整编日极值 ST_RVEVS_R，
+     *                     而不是 5 分钟过程数据的极值。报告类（汛期报）需要与整编成果一致时置 true；
+     *                     过程数据偶有传感器跳变（如崇明新城 2026-06-20 02:55 出现 3.78m，
+     *                     而整编日最高只有 3.14m），取过程极值会与整编成果对不上。
+     */
+    public List<TideTjPojo> selectTideTjByStcds(List<String> stcdList, String stime, String etime, boolean dailyExtreme) {
+        List<TideTjPojo> result = new ArrayList<>();
+        if (stcdList == null || stcdList.isEmpty()) {
             return result;
         }
 
@@ -94,11 +123,17 @@ public class TideTjServer {
             }
         }
 
-        // 流域名称 BSNM
+        // 流域名称 BSNM + 站名 STNM（直接按站码算时，站名从 ST_STBPRP_B 取）
         Map<String, String> bsnmMap = new HashMap<>();
+        Map<String, String> stnmMap = new HashMap<>();
         for (ST_STBPRP_BPojo p : stbprpBData.selectList(stcdList, null)) {
-            if (p.getSTCD() != null && p.getBSNM() != null) {
-                bsnmMap.put(p.getSTCD(), p.getBSNM());
+            if (p.getSTCD() != null) {
+                if (p.getBSNM() != null) {
+                    bsnmMap.put(p.getSTCD(), p.getBSNM());
+                }
+                if (p.getSTNM() != null) {
+                    stnmMap.put(p.getSTCD(), p.getSTNM());
+                }
             }
         }
 
@@ -118,15 +153,18 @@ public class TideTjServer {
         List<ST_RVEVS_RPojo> evsList = riverStcd.isEmpty() ? Collections.emptyList()
                 : stRvevsRData.selectListByStcdAndPeriodAndTime(riverStcd, "1", stimePlus1, etimePlus1);
 
-        for (ST_STBPRP_B_QUPojo quPojo : quList) {
-            String stcd = quPojo.getSTCD();
+        for (String stcd : stcdList) {
             TideTjPojo dto = new TideTjPojo();
             dto.setSTCD(stcd);
-            dto.setSTNM(quPojo.getSTNM());
+            dto.setSTNM(stnmMap.get(stcd));
             dto.setBSNM(bsnmMap.get(stcd));
 
             ST_RVFCCH_BPojo rvfcch = rvfcchMap.get(stcd);
             Double wrz = rvfcch != null ? rvfcch.getWRZ() : null;
+            if (wrz == null) {
+                // 个别站（如横沙民星 62701600）在 ST_RVFCCH_B 无记录，用同一站点的旧站码口径补齐
+                wrz = WRZ_FALLBACK.get(stcd);
+            }
             Double grz = rvfcch != null ? rvfcch.getGRZ() : null;
             boolean hasWrz = wrz != null;
             if (wrz != null) {
@@ -138,6 +176,11 @@ public class TideTjServer {
             if (rvfcch != null && rvfcch.getOBHTZ() != null) {
                 dto.setOBHTZ(round(rvfcch.getOBHTZ()));
                 dto.setOBHTZTM(rvfcch.getOBHTZTM());
+            }
+            // IVHZ 是含本年度的历史极值：本年刷新过记录时它等于本时段最高值，OBHTZ 才是刷新前的记录
+            if (rvfcch != null && rvfcch.getIVHZ() != null) {
+                dto.setIVHZ(round(rvfcch.getIVHZ()));
+                dto.setIVHZTM(rvfcch.getIVHZTM());
             }
 
             if (tideStcdSet.contains(stcd)) {
@@ -152,7 +195,7 @@ public class TideTjServer {
                 List<ST_RVEVS_RPojo> evsRows = evsList.stream()
                         .filter(m -> stcd.equals(m.getSTCD()))
                         .collect(Collectors.toList());
-                fillRiver(dto, riverRows, evsRows, wrz, hasWrz);
+                fillRiver(dto, riverRows, evsRows, wrz, hasWrz, dailyExtreme);
             }
 
             // 超警戒幅度 = 最高 - 警戒
@@ -230,7 +273,8 @@ public class TideTjServer {
      * 内河站：最高/最低水位、平均水位（ST_RIVER_R）；超警戒次数、潮警天数（ST_RVEVS_R，超一天算一次）。
      */
     private void fillRiver(TideTjPojo dto, List<ST_RIVER_RPojo> riverRows,
-                           List<ST_RVEVS_RPojo> evsRows, Double wrz, boolean hasWrz) {
+                           List<ST_RVEVS_RPojo> evsRows, Double wrz, boolean hasWrz,
+                           boolean dailyExtreme) {
         ST_RIVER_RPojo maxZ = riverRows.stream()
                 .filter(m -> m.getZ() != null)
                 .max(Comparator.comparing(ST_RIVER_RPojo::getZ)).orElse(null);
@@ -248,6 +292,27 @@ public class TideTjServer {
         }
         if (maxZ != null && minZ != null) {
             dto.setZF(round(maxZ.getZ() - minZ.getZ()));
+        }
+
+        // 整编日极值口径：过程数据里的传感器跳变不应计入最高/最低水位
+        if (dailyExtreme && !evsRows.isEmpty()) {
+            ST_RVEVS_RPojo maxEv = evsRows.stream()
+                    .filter(m -> m.getHTZ() != null)
+                    .max(Comparator.comparing(ST_RVEVS_RPojo::getHTZ)).orElse(null);
+            ST_RVEVS_RPojo minEv = evsRows.stream()
+                    .filter(m -> m.getLTZ() != null)
+                    .min(Comparator.comparing(ST_RVEVS_RPojo::getLTZ)).orElse(null);
+            if (maxEv != null) {
+                dto.setMAXZ(round(maxEv.getHTZ()));
+                dto.setMAXZTM(maxEv.getHTZTM());
+            }
+            if (minEv != null) {
+                dto.setMINZ(round(minEv.getLTZ()));
+                dto.setMINZTM(minEv.getLTZTM());
+            }
+            if (maxEv != null && minEv != null) {
+                dto.setZF(round(maxEv.getHTZ() - minEv.getLTZ()));
+            }
         }
 
         // 平均水位：全时段所有水位记录的平均

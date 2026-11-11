@@ -29,6 +29,9 @@ public class ST_PSTAT_RPojo {
 
     private  String STNM;
     private  String HNNM;
+    private  String ADDVNM;//行政区名称
+    private  String SLP;//水利片名称
+    private  String STTP;//站点类型
     private Double LGTD;
     private Double LTTD;
     private Double LGTD84;

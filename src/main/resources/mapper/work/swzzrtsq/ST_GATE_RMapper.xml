@@ -42,6 +42,36 @@
         </foreach>
     </insert>
 
+    <!-- 幂等 upsert：断点补录/重复拉取时存在则更新、不存在则插入，避免整批插入因唯一键冲突失败 -->
+    <insert id="upsertAll" parameterType="java.util.List">
+        MERGE INTO ST_GATE_R t
+        USING (
+            <foreach collection="quPojo" item="pojo" separator=" UNION ALL ">
+                SELECT
+                    #{pojo.STCD} AS STCD,
+                    TO_DATE(#{pojo.TM}, 'YYYY-MM-DD HH24:MI:SS') AS TM,
+                    #{pojo.EXKEY} AS EXKEY,
+                    #{pojo.EQPTP} AS EQPTP,
+                    #{pojo.EQPNO} AS EQPNO,
+                    #{pojo.GTQ} AS GTQ,
+                    #{pojo.GTOPNUM} AS GTOPNUM,
+                    #{pojo.GTOPHGT} AS GTOPHGT,
+                    #{pojo.MSQMT} AS MSQMT,
+                    #{pojo.TYPE} AS TYPE
+                FROM DUAL
+            </foreach>
+        ) s ON (t.STCD = s.STCD AND t.TM = s.TM AND t.EXKEY = s.EXKEY AND t.EQPTP = s.EQPTP)
+        WHEN MATCHED THEN UPDATE SET
+            t.EQPNO = s.EQPNO,
+            t.GTQ = s.GTQ,
+            t.GTOPNUM = s.GTOPNUM,
+            t.GTOPHGT = s.GTOPHGT,
+            t.MSQMT = s.MSQMT,
+            t.TYPE = s.TYPE
+        WHEN NOT MATCHED THEN INSERT (STCD, TM, EXKEY, EQPTP, EQPNO, GTQ, GTOPNUM, GTOPHGT, MSQMT, TYPE)
+            VALUES (s.STCD, s.TM, s.EXKEY, s.EQPTP, s.EQPNO, s.GTQ, s.GTOPNUM, s.GTOPHGT, s.MSQMT, s.TYPE)
+    </insert>
+
     <select id="queryList" resultType="swzzmodeserver.workserver.pojo.swzzrtsq.ST_GATE_RPojo">
         select * from ST_GATE_RLIST
         <where>
@@ -128,5 +158,27 @@
         select a.* from ST_GATE_R a inner join (
             select MAX(TM) TM,STCD,EXKEY,EQPNO,EQPTP from ST_GATE_R where STCD = #{stcd} group by STCD,EXKEY,EQPNO,EQPTP
         ) b on a.STCD = b.STCD and a.EXKEY = b.EXKEY and a.EQPNO = b.EQPNO and a.EQPTP = b.EQPTP and a.TM = b.TM
+    </select>
+
+    <!-- 按站点+时间范围汇总实测流量(SUM(GTQ))，供预报流量对比；eqpno='2'泵站 -->
+    <select id="selectFlowSum" resultType="swzzmodeserver.workserver.pojo.swzzrtsq.ST_GATE_RPojo">
+        SELECT STCD, TM, SUM(GTQ) AS GTQ
+        FROM ST_GATE_R
+        <where>
+            <if test="stcd != null and stcd != ''">
+                AND STCD = #{stcd}
+            </if>
+            <if test="stime != null and stime != ''">
+                <![CDATA[ AND TM >= to_date(#{stime},'YYYY-MM-DD HH24:MI:SS') ]]>
+            </if>
+            <if test="etime != null and etime != ''">
+                <![CDATA[ AND TM <= to_date(#{etime},'YYYY-MM-DD HH24:MI:SS') ]]>
+            </if>
+            <if test="eqpno != null and eqpno != ''">
+                AND EQPNO = #{eqpno}
+            </if>
+        </where>
+        GROUP BY STCD, TM
+        ORDER BY TM
     </select>
 </mapper>

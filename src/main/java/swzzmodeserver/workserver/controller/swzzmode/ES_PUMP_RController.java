@@ -9,9 +9,14 @@ import swzzmodeserver.tools.CommonUtills;
 import swzzmodeserver.tools.FieldIsValid;
 import swzzmodeserver.tools.ParamField;
 import swzzmodeserver.tools.ResultUtils;
+import swzzmodeserver.workserver.data.swzzmode.ES_PUMP_BData;
 import swzzmodeserver.workserver.data.swzzmode.ES_PUMP_RData;
+import swzzmodeserver.workserver.data.swzzrtsq.RTSQST_GATE_RData;
+import swzzmodeserver.workserver.pojo.swzzmode.ES_PUMP_BPojo;
+import swzzmodeserver.workserver.pojo.swzzmode.ES_PUMP_LATESTDtoPojo;
 import swzzmodeserver.workserver.pojo.swzzmode.ES_PUMP_RPojo;
 import swzzmodeserver.workserver.pojo.swzzmode.ES_PUMP_STAVPojo;
+import swzzmodeserver.workserver.pojo.swzzrtsq.ST_GATE_RPojo;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -24,6 +29,12 @@ import java.util.List;
 public class ES_PUMP_RController {
     @Autowired
     private ES_PUMP_RData data;
+
+    @Autowired
+    private ES_PUMP_BData esPumpBData;
+
+    @Autowired
+    private RTSQST_GATE_RData rtsqStGateRData;
 
     @RequestMapping("/findResult")
     public ResultUtils findResult(@RequestBody ParamField bpPojo){
@@ -199,6 +210,99 @@ public class ES_PUMP_RController {
             return new ResultUtils<>(result, "操作成功",true, result.size(), watch.getTime());
         }else {
             return new ResultUtils<>(result, "未查到数据",false, 0, watch.getTime());
+        }
+    }
+
+    /**
+     * 按站点查询最新起报的泵站预报流量（含实测对比）
+     * 每个预报时间(TM)取起报时间(RLSTM)最新的一条
+     * @param bpPojo stcd=站码(模型对应码ZHANID), startdate=开始时间, enddate=结束时间, hour=0查整点起报/其余查所有起报
+     * @return 预报流量时序：TM预报时间、PMPQ预报流量、OMCN开机台数、RLSTM起报时间、GTQ实测流量、GTQTM实测时间、STNM站名
+     */
+    @RequestMapping("/findLatestPredictByStation")
+    public ResultUtils findLatestPredictByStation(@RequestBody ParamField bpPojo){
+        StopWatch watch = new StopWatch();
+        watch.start();
+        if(CommonUtills.isEmpty(FieldIsValid.getColumnName(bpPojo,ParamField.class))){
+            watch.stop();
+            return new ResultUtils<>(null,"存在非法字符",false,-1,watch.getTime());
+        }
+        String stcd = bpPojo.getStcd();
+        String stime = bpPojo.getStartdate();
+        String etime = bpPojo.getEnddate();
+        if(stcd == null || stime == null || etime == null){
+            watch.stop();
+            return new ResultUtils<>(null,"参数不能为空",false,-1,watch.getTime());
+        }
+        // hour=0 查整点起报；不传/其他值查所有起报
+        Integer hour = bpPojo.getHour();
+        boolean wholeHour = (hour != null && hour == 0);
+        List<ES_PUMP_RPojo> forecastList = data.selectListNew(stcd, stime, etime, wholeHour);
+        if(forecastList == null || forecastList.size() == 0){
+            watch.stop();
+            return new ResultUtils<>(new ArrayList<>(), "未查到数据",false, 0, watch.getTime());
+        }
+        // 站名 + 真实站码（ES_PUMP_R.STCD 是模型对应码 ZHANID，经 ES_PUMP_B 转真实站码 ZSTCD）
+        ES_PUMP_BPojo pumpB = esPumpBData.selectByZhanid(stcd);
+        String stnm = pumpB != null ? pumpB.getSTNM() : null;
+        String zstcd = pumpB != null ? pumpB.getZSTCD() : null;
+        // 实测流量：ST_GATE_R 按站求和（EQPNO='2' 泵站），已按 TM 排序
+        List<ST_GATE_RPojo> gateList = new ArrayList<>();
+        if(zstcd != null && !"".equals(zstcd)){
+            gateList = rtsqStGateRData.selectFlowSum(zstcd, stime, etime, "2");
+            if(gateList == null){
+                gateList = new ArrayList<>();
+            }
+        }
+        // 预解析实测时间(毫秒)，供最近匹配用
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+        long[] gateMillis = new long[gateList.size()];
+        for(int i = 0; i < gateList.size(); i++){
+            try {
+                gateMillis[i] = gateList.get(i).getTM() == null ? Long.MIN_VALUE : sdf.parse(gateList.get(i).getTM()).getTime();
+            } catch (Exception e) {
+                gateMillis[i] = Long.MIN_VALUE;
+            }
+        }
+        List<ES_PUMP_LATESTDtoPojo> list = new ArrayList<>();
+        for(ES_PUMP_RPojo f : forecastList){
+            ES_PUMP_LATESTDtoPojo dto = new ES_PUMP_LATESTDtoPojo();
+            dto.setTM(f.getTM());
+            dto.setPMPQ(f.getPMPQ());
+            dto.setOMCN(f.getOMCN());
+            dto.setRLSTM(f.getRLSTM());
+            dto.setSTNM(stnm);
+            // 每个预报点取时间最近的实测快照：有整5分钟的就精确命中，没有就取最靠近的，并返回实测时间
+            if(gateList.size() > 0 && f.getTM() != null){
+                long ft;
+                try {
+                    ft = sdf.parse(f.getTM()).getTime();
+                } catch (Exception e) {
+                    ft = 0;
+                }
+                int bestIdx = -1;
+                long bestDiff = Long.MAX_VALUE;
+                for(int i = 0; i < gateMillis.length; i++){
+                    if(gateMillis[i] == Long.MIN_VALUE) continue;
+                    long diff = Math.abs(gateMillis[i] - ft);
+                    if(diff < bestDiff){
+                        bestDiff = diff;
+                        bestIdx = i;
+                    }
+                }
+                // 容差 ±10 分钟，超过则不匹配
+                if(bestIdx >= 0 && bestDiff <= 10L * 60 * 1000){
+                    dto.setGTQ(gateList.get(bestIdx).getGTQ());
+                    dto.setGTQTM(gateList.get(bestIdx).getTM());
+                }
+            }
+            list.add(dto);
+        }
+        watch.stop();
+        if(list.size() > 0){
+            return new ResultUtils<>(list, "操作成功",true, list.size(), watch.getTime());
+        }else {
+            return new ResultUtils<>(list, "操作成功",false, list.size(), watch.getTime());
         }
     }
 }

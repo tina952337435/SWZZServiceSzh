@@ -28,6 +28,14 @@ public interface RTSQST_PPTN_RData {
             @Param(value = "stime") String stime, @Param(value = "etime") String etime,
             @Param(value = "mtype") String mtype);
 
+    /**
+     * 最大 60 分钟雨量：60 分钟累计滑动和放到数据库窗口函数算，只回最大那一条
+     * （STCD=站码、TM=60min 起始时间、DRP=60min 累计雨量）。
+     * 月报「全市最大 60min 雨量」用，避免把整月 5 分钟雨量全量拉进内存。
+     */
+    List<ST_PPTN_RPojo> selectMax60Rain(@Param(value = "stcdList") List<String> stcdList,
+            @Param(value = "stime") String stime, @Param(value = "etime") String etime);
+
     /*
      * 过滤掉降雨量为0的记录
      */

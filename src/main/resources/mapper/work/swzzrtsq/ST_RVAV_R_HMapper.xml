@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="swzzmodeserver.workserver.data.swzzrtsq.ST_RVAV_R_HData">
+    <!-- 批量 MERGE：原子 upsert，基于联合主键 (STCD, IDTM) -->
+    <insert id="upsertAll" parameterType="swzzmodeserver.workserver.pojo.swzzrtsq.ST_RVAV_RPojo">
+        MERGE INTO ST_RVAV_R_H t
+        USING (
+            <foreach collection="quPojo" item="pojo" separator=" UNION ALL ">
+                SELECT
+                    #{pojo.STCD, jdbcType=VARCHAR} AS STCD,
+                    #{pojo.IDTM, jdbcType=VARCHAR} AS IDTM,
+                    #{pojo.AVZ, jdbcType=DOUBLE} AS AVZ,
+                    #{pojo.AVQ, jdbcType=DOUBLE} AS AVQ
+                FROM DUAL
+            </foreach>
+        ) s ON (t.STCD = s.STCD AND t.IDTM = s.IDTM)
+        WHEN MATCHED THEN UPDATE SET
+            AVZ = s.AVZ, AVQ = s.AVQ
+        WHEN NOT MATCHED THEN INSERT
+            (STCD, IDTM, AVZ, AVQ)
+            VALUES (s.STCD, s.IDTM, s.AVZ, s.AVQ)
+    </insert>
+</mapper>

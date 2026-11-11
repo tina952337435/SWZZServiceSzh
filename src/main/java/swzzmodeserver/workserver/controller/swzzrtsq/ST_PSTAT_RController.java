@@ -2,6 +2,7 @@ package swzzmodeserver.workserver.controller.swzzrtsq;
 
 import swzzmodeserver.workserver.data.swzzrtsq.RTSQST_PPTN_RData;
 import swzzmodeserver.workserver.data.swzzrtsq.ST_PSTAT_RData;
+import swzzmodeserver.workserver.data.swzzrtsq.ST_PSTAT_R_HData;
 import swzzmodeserver.workserver.data.swzzrtsq.ST_STBPRP_B_QUData;
 import swzzmodeserver.workserver.data.swzzrtsq.ST_STBPRP_B_TREEData;
 import swzzmodeserver.workserver.data.swzzrtsq.RTSQST_STBPRP_BData;
@@ -36,6 +37,9 @@ import java.util.stream.Collectors;
 public class ST_PSTAT_RController {
     @Autowired
     private ST_PSTAT_RData data;
+
+    @Autowired
+    private ST_PSTAT_R_HData stPstatRHData;
 
     @Autowired
     private RTSQST_PPTN_RData st_pptn_rData;
@@ -656,6 +660,182 @@ public class ST_PSTAT_RController {
         } else {
             return commonUtills.returnJson("select", -1, ListData);
         }
+    }
+
+    //综合查询：按尺度(pathname=HOUR/DAY/MONTH/YEAR)查询，返回站码、站名、行政区、水利片、站点类型、时间、雨量
+    @RequestMapping("/integratedQuery")
+    public Map<String, Object> integratedQuery(@RequestBody ColumnName param) {
+        StopWatch watch = new StopWatch();
+        watch.start();
+        String stime = "", etime = "", scale = "";
+        List<String> stcdList = new ArrayList<>();
+
+        if (null != param.getStime()) {
+            stime = param.getStime();
+        }
+        if (null != param.getEtime()) {
+            etime = param.getEtime();
+        }
+        if (null != param.getPathname()) {
+            scale = param.getPathname().trim().toUpperCase();
+        }
+
+        // 站码：逗号分隔
+        if (null != param.getStcd() && !param.getStcd().equals("")) {
+            stcdList.addAll(Arrays.asList(param.getStcd().split(",")));
+        }
+        // 水利片/分区 pid：解析片区下的站码，与 stcd 取并集去重
+        if (null != param.getPid() && !param.getPid().equals("")) {
+            List<ST_STBPRP_B_QUPojo> quList = quData.selectList("", "", null, param.getPid(), null);
+            if (null != quList) {
+                for (ST_STBPRP_B_QUPojo q : quList) {
+                    if (null != q.getSTCD() && !q.getSTCD().isEmpty()) {
+                        stcdList.add(q.getSTCD());
+                    }
+                }
+            }
+        }
+        stcdList = stcdList.stream().distinct().collect(Collectors.toList());
+
+        // 按尺度路由到对应统计查询
+        List<ST_PSTAT_RPojo> userData;
+        switch (scale) {
+            case "HOUR":
+                userData = data.selectListHour(stcdList, stime, etime, Arrays.asList("h"));
+                break;
+            case "DAY":
+                userData = data.selectListDay(stcdList, stime, etime, Arrays.asList("1"));
+                break;
+            case "MONTH":
+                userData = data.selectListMonth(stcdList, stime, etime, Arrays.asList("5"));
+                break;
+            case "YEAR":
+                userData = data.selectListYear(stcdList, stime, etime, Arrays.asList("6"));
+                break;
+            default:
+                watch.stop();
+                return commonUtills.returnJson("select", -1, new ArrayList<>());
+        }
+
+        // 站名/行政区/水利片/站点类型 join
+        List<ST_STBPRP_BPojo> listB = stbprpBData.selectList(stcdList, null);
+        List<ST_PSTAT_RPojo> result = new ArrayList<>();
+        if (null != userData) {
+            for (ST_PSTAT_RPojo u : userData) {
+                ST_PSTAT_RPojo pojo = new ST_PSTAT_RPojo();
+                pojo.setSTCD(u.getSTCD());
+                pojo.setIDTM(u.getIDTM());
+                pojo.setSTTDRCD(u.getSTTDRCD());
+                pojo.setACCP(u.getACCP());
+                List<ST_STBPRP_BPojo> listBT = listB.stream()
+                        .filter(p -> p.getSTCD().equals(u.getSTCD()))
+                        .collect(Collectors.toList());
+                if (listBT.size() > 0) {
+                    pojo.setSTNM(listBT.get(0).getSTNM());
+                    pojo.setADDVNM(listBT.get(0).getADDVNM());
+                    pojo.setSLP(listBT.get(0).getSLP());
+                    pojo.setSTTP(listBT.get(0).getSTTP());
+                }
+                result.add(pojo);
+            }
+        }
+        watch.stop();
+        return commonUtills.returnJson("select", result.size(), result);
+    }
+
+    //各站最大雨量排序：入参 stime/etime/pid/pathname(日DAY/小时HOUR)，返回站码、站名、最大雨量、水利片、行政分区（按雨量降序）
+    @RequestMapping("/StationMaxRainfall")
+    public Map<String, Object> StationMaxRainfall(@RequestBody ColumnName param) {
+        StopWatch watch = new StopWatch();
+        watch.start();
+        String stime = "", etime = "";
+        List<String> stcdList = new ArrayList<>();
+
+        if (null != param.getStime()) {
+            stime = param.getStime();
+        }
+        if (null != param.getEtime()) {
+            etime = param.getEtime();
+        }
+        String scale = param.getPathname() == null ? "" : param.getPathname().trim();
+
+        // 水利片/分区 pid：解析片区下的站码
+        if (null != param.getPid() && !param.getPid().equals("")) {
+            List<ST_STBPRP_B_QUPojo> quList = quData.selectList("", "", null, param.getPid(), null);
+            if (null != quList) {
+                for (ST_STBPRP_B_QUPojo q : quList) {
+                    if (null != q.getSTCD() && !q.getSTCD().isEmpty()) {
+                        stcdList.add(q.getSTCD());
+                    }
+                }
+            }
+        }
+        stcdList = stcdList.stream().distinct().collect(Collectors.toList());
+
+        // 站类 sttp：基本站/一般站/专用站，逗号分隔多个
+        List<String> sttpList = new ArrayList<>();
+        if (null != param.getSttp() && !param.getSttp().trim().isEmpty()) {
+            for (String s : param.getSttp().split(",")) {
+                if (!s.trim().isEmpty()) {
+                    sttpList.add(s.trim());
+                }
+            }
+        }
+
+        // 基础站信息：一次查询，既用于站类过滤，也用于站名/水利片/行政分区 join
+        List<ST_STBPRP_BPojo> listB = stbprpBData.selectList(stcdList, null);
+        if (listB == null) {
+            listB = new ArrayList<>();
+        }
+        if (!sttpList.isEmpty()) {
+            listB = listB.stream()
+                    .filter(b -> b.getSTTP() != null && sttpList.contains(b.getSTTP()))
+                    .collect(Collectors.toList());
+            stcdList = listB.stream()
+                    .map(ST_STBPRP_BPojo::getSTCD)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .collect(Collectors.toList());
+        }
+
+        // 无站点时直接返回空，避免空 IN 条件误查全表
+        if (stcdList.isEmpty()) {
+            watch.stop();
+            return commonUtills.returnJson("select", 0, new ArrayList<>());
+        }
+
+        // 按尺度路由：日走 ST_PSTAT_R，小时走 ST_PSTAT_R_H，均已按最大雨量降序
+        List<ST_PSTAT_RPojo> userData;
+        if ("DAY".equalsIgnoreCase(scale) || "日".equals(scale) || "1".equals(scale)) {
+            userData = data.selectMaxAccpDay(stcdList, stime, etime);
+        } else if ("HOUR".equalsIgnoreCase(scale) || "小时".equals(scale) || "h".equals(scale)) {
+            userData = stPstatRHData.selectMaxAccpHour(stcdList, stime, etime);
+        } else {
+            watch.stop();
+            return commonUtills.returnJson("select", -1, new ArrayList<>());
+        }
+
+        // 站名/水利片/行政分区 join
+        List<ST_PSTAT_RPojo> result = new ArrayList<>();
+        if (null != userData) {
+            for (ST_PSTAT_RPojo u : userData) {
+                ST_PSTAT_RPojo pojo = new ST_PSTAT_RPojo();
+                pojo.setSTCD(u.getSTCD());
+                pojo.setACCP(u.getACCP());
+                pojo.setIDTM(u.getIDTM());
+                List<ST_STBPRP_BPojo> listBT = listB.stream()
+                        .filter(p -> p.getSTCD().equals(u.getSTCD()))
+                        .collect(Collectors.toList());
+                if (listBT.size() > 0) {
+                    pojo.setSTNM(listBT.get(0).getSTNM());
+                    pojo.setSLP(listBT.get(0).getSLP());
+                    pojo.setADDVNM(listBT.get(0).getADDVNM());
+                }
+                result.add(pojo);
+            }
+        }
+        watch.stop();
+        return commonUtills.returnJson("select", result.size(), result);
     }
 
     //各时段最大降水量

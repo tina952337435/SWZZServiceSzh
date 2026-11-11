@@ -23,7 +23,7 @@
         ORDER BY "TM" DESC
     </select>
 
-    <!-- 2. 核心统计：计算过去 N 小时的累积雨量 (达梦语法: SYSDATE - N/24) -->
+    <!-- 2. 核心统计：计算过去 N 小时的累计雨量 (达梦语法: SYSDATE - N/24) -->
     <!-- 用于实现截图中的 1h, 3h, 6h, 12h, 24h -->
     <select id="sumRainByHours" resultType="java.math.BigDecimal">
         SELECT NVL(SUM("DRP"), 0)

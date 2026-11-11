@@ -34,4 +34,9 @@ public class ColumnName {
     private String strExp;
 
     private  String value;
+
+    //站类（ST_STBPRP_B.STTP）：基本站/一般站/专用站，逗号分隔多个
+    private String sttp;
+    //排除的雨量站点（stcd逗号分隔），这些站点不参与雨量统计
+    private String excludeStcds;
 }

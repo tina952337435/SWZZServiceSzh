@@ -206,14 +206,27 @@ TM > (SELECT MAX(TM) FROM "SZ_WATER"."ST_RIVER_BX_R" where tm>(SYSDATE -  24) an
     <update id="UpdateWaterDataGateAll">
         UPDATE st_stbprp_b_stcd a
         SET
-        a.ZTM = (SELECT v.TM FROM st_gate_r v WHERE v.STCD = a.STCD ORDER BY v.TM DESC LIMIT 1)        
+        a.ZTM = (SELECT v.TM FROM st_gate_r v WHERE v.STCD = a.STCD ORDER BY v.TM DESC LIMIT 1)
         <where>
             <if test="type != null and type != ''">
                 a.TYPE = #{type}
-            </if> 
+            </if>
             <if test="stcd != null and stcd != ''">
                 and a.STCD = #{stcd}
-            </if> 
+            </if>
+        </where>
+        AND EXISTS (SELECT 1 FROM st_gate_r v WHERE v.STCD = a.STCD);
+    </update>
+
+    <!-- 按类型刷新 ZTM（不依赖站点键，关联子查询按各站自身 max(TM) 更新），用于闸泵补录后 -->
+    <update id="UpdateWaterDataGateAllByType">
+        UPDATE st_stbprp_b_stcd a
+        SET
+        a.ZTM = (SELECT v.TM FROM st_gate_r v WHERE v.STCD = a.STCD ORDER BY v.TM DESC LIMIT 1)
+        <where>
+            <if test="type != null and type != ''">
+                a.TYPE = #{type}
+            </if>
         </where>
         AND EXISTS (SELECT 1 FROM st_gate_r v WHERE v.STCD = a.STCD);
     </update>

@@ -11,19 +11,13 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import swzzmodeserver.tools.CacheHelper;
 import swzzmodeserver.tools.CacheHelperUp;
-import swzzmodeserver.tools.DataTransformUtil;
 import swzzmodeserver.tools.apihelper;
 import swzzmodeserver.tools.javalog;
 import swzzmodeserver.workserver.pojo.swzzrtsq.ChuLaoBengZhaResponse;
-import swzzmodeserver.workserver.pojo.swzzrtsq.ChuLaoBengZhaResponse.GateWasData;
 import swzzmodeserver.workserver.pojo.swzzrtsq.SZBZGKResponse;
-import swzzmodeserver.workserver.pojo.swzzrtsq.ST_GATE_RPojo;
-import swzzmodeserver.workserver.pojo.swzzrtsq.ST_WAS_RPojo;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 @Service
@@ -36,10 +30,6 @@ public class shuizhaServer {
     @Value("${http.urlPath.shuizhaclientSecret}")
     private String clientSecret;
 
-    @Autowired
-    private DataTransformUtil transformUtil;
-
-    
     @Value("${file.path.templatefilepath}")
     private String filePathName;
 
@@ -77,58 +67,42 @@ public class shuizhaServer {
     }
 
 
-    //Sfq 是单个泵的流量
-    public GateWasData getChuLaoBengZha(int pageSize, int pageNumber,String stationid,String startTime,String endTime,double Sfq){
-        GateWasData item=new GateWasData();
-        List<ST_GATE_RPojo> dbRecords=new ArrayList<>();
-        List<ST_WAS_RPojo> dbRecordsWas=new ArrayList<>();
-        List<ChuLaoBengZhaResponse.ResultItem> resultList=new ArrayList<>();
+    // 返回原始响应（含 totalPage），供调用方按页循环拉取；数据转换移到调用方做
+    public ChuLaoBengZhaResponse getChuLaoBengZha(int pageSize, int pageNumber, String stationid, String startTime,
+            String endTime) {
         try {
-            String accessToken=getShuiZhaToken();
-            HashMap<String, Object> header=new HashMap<>();
-            header.put("Content-Type","application/json;charset=UTF-8");
-            header.put("clientId",clientId);
-            header.put("accessToken",accessToken);
+            String accessToken = getShuiZhaToken();
+            HashMap<String, Object> header = new HashMap<>();
+            header.put("Content-Type", "application/json;charset=UTF-8");
+            header.put("clientId", clientId);
+            header.put("accessToken", accessToken);
 
             String url = UriComponentsBuilder.fromHttpUrl(shuizhaApi + "/getChuLaoBengZha")
-//                    .queryParam("clientId", clientId)
-//                    .queryParam("accessToken", accessToken)
                     .queryParam("pageSize", pageSize)
                     .queryParam("pageNumber", pageNumber)
                     .queryParam("STARTTIME", startTime) // 直接传原始字符串，它会自动编码
                     .queryParam("ENDTIME", endTime)
                     .queryParam("STATIONID", stationid)
                     .toUriString();
-            // System.out.println("【水闸】请求接口地址："+url);
-            new   javalog().writelog("【水闸】请求接口地址："+url,filePathName,"SWZZServiceGate");
+            new javalog().writelog("【水闸】请求接口地址：" + url, filePathName, "SWZZServiceGate");
             try {
-                String jsonResult= apihelper.apigethttps(url,header);                
-                // new   javalog().writelog("【水闸】请求接口结果jsonResult："+jsonResult,filePathName,"SWZZServiceGate");
+                String jsonResult = apihelper.apigethttps(url, header);
                 if (jsonResult != null && !jsonResult.isEmpty()) {
                     ChuLaoBengZhaResponse response = JSON.parseObject(jsonResult, ChuLaoBengZhaResponse.class);
-                    new   javalog().writelog("【水闸】请求接口结果code："+response.getCode(),filePathName,"SWZZServiceGate");
+                    new javalog().writelog("【水闸】请求接口结果code：" + response.getCode(), filePathName,
+                            "SWZZServiceGate");
                     if (response != null && response.getCode() == 200 && response.getData() != null) {
-                        resultList = response.getData().getResult();
-                        if (resultList != null && !resultList.isEmpty()) {
-                            // 2. 数据转换
-                            // dbRecords = transformUtil.transformToGateR(resultList,Sfq);
-                            item=transformUtil.transformToGateR(resultList,Sfq);
-
-                            new   javalog().writelog("【水闸】请求接口结果："+item.getGateDate().size()+"::::::::::::::::"+item.getWasDate().size(),filePathName,"SWZZServiceGate");
-                        }
+                        return response;
                     }
                 }
             } catch (Exception e) {
-//                e.printStackTrace();
-                System.err.println(">>> 任务执行异常: " + e.getMessage());
-                new   javalog().writelog("【水闸】请求接口地址："+url+"报错："+e.getMessage(),filePathName,"SWZZServiceGate");
+                new javalog().writelog("【水闸】请求接口地址：" + url + "报错：" + e.getMessage(), filePathName,
+                        "SWZZServiceGate");
             }
         } catch (Exception e) {
-            // System.out.println("getChuLaoBengZha调用报错");
-            new   javalog().writelog("getChuLaoBengZha调用报错："+e.getMessage(),filePathName,"SWZZServiceGate");
+            new javalog().writelog("getChuLaoBengZha调用报错：" + e.getMessage(), filePathName, "SWZZServiceGate");
         }
-        // return dbRecords;
-        return item;
+        return null;
     }
 
     public SZBZGKResponse getSZBZGK(int pageSize, int pageNumber, String stationid, String startTime, String endTime) {

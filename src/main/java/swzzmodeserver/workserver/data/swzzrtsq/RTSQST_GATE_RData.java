@@ -18,6 +18,8 @@ public interface RTSQST_GATE_RData {
 
     Integer insertAll(@Param(value = "quPojo") List<ST_GATE_RPojo> quPojo);
 
+    Integer upsertAll(@Param(value = "quPojo") List<ST_GATE_RPojo> quPojo);
+
     List<ST_GATE_RPojo> queryList(@Param(value = "listSTCD") List<String> listSTCD,@Param(value = "stime") String stime,@Param(value = "etime") String etime,@Param(value = "exkey") String exkey,@Param(value = "eqptp") String eqptp);
     List<ST_GATE_RPojo> queryListQ(@Param(value = "listSTCD") List<String> listSTCD,@Param(value = "stime") String stime,@Param(value = "etime") String etime,@Param(value = "exkey") String exkey,@Param(value = "eqptp") String eqptp);
     List<ST_GATE_BPojo> queryGateBList(@Param(value = "listSTCD") List<String> listSTCD);
@@ -25,5 +27,10 @@ public interface RTSQST_GATE_RData {
 
     List<ST_GATE_RPojo> selectNewList();
     List<ST_GATE_RPojo> selectNewListByStcd(@Param("stcd") String stcd);
+
+    List<ST_GATE_RPojo> selectFlowSum(@Param(value = "stcd") String stcd,
+                                       @Param(value = "stime") String stime,
+                                       @Param(value = "etime") String etime,
+                                       @Param(value = "eqpno") String eqpno);
 
 }

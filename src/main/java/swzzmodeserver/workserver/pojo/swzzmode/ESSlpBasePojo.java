@@ -21,7 +21,9 @@ public class ESSlpBasePojo {
     private Double YJ_SW;       // 预降水位(输入水位)
     private Double C_SW;        // 常水位
     private Double XJJ_SW;      // 新警戒水位
+    private Double XJJ_SW2;     // 新警戒水位2(计算警戒水位对应槽蓄量用)
     private Double BZ_SW;       // 保证水位
+    private Double BZ_SW2;      // 保证水位2(计算保证水位对应槽蓄量用)
     private Double FORMULA_A;   // 库容公式系数a (y=ax²+bx+c)
     private Double FORMULA_B;   // 系数b
     private Double FORMULA_C;   // 系数c
@@ -38,4 +40,5 @@ public class ESSlpBasePojo {
     private String BYZD2;       // 备用字段2
     private Double LGTD;        // 经度
     private Double LTTD;        // 纬度
+    private Double D_SWKR;      // 低水位库容
 }

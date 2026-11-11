@@ -113,4 +113,9 @@
     <delete id="deleteOne">
         delete from ES_PUMP_B where STCD = #{ID}
     </delete>
+
+    <!-- 按模型对应码(ZHANID)查泵站基础信息，用于预报结果回填站名/真实站码 -->
+    <select id="selectByZhanid" resultType="swzzmodeserver.workserver.pojo.swzzmode.ES_PUMP_BPojo">
+        select * from ES_PUMP_B where ZHANID = #{zhanid}
+    </select>
 </mapper>

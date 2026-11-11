@@ -428,8 +428,8 @@ public class HuishuiApiService {
         return Status;
     }
 
-    //获取模型任务状态GetTaskStatus
-    public Map<String, Object>  GetTaskStatus(String taskID) {
+    // 获取模型任务状态GetTaskStatus
+    public Map<String, Object> GetTaskStatus(String taskID) {
         String parmasMap = "{\"version\": 1,\"taskID\":\"" + taskID + "\",\"api\": \"GetTaskStatus\"}";
         HashMap<String, Object> header = new HashMap<>();
         header.put("Content-Type", "application/json;charset=UTF-8");
@@ -437,13 +437,13 @@ public class HuishuiApiService {
         ObjectMapper objectMapper = new ObjectMapper();
         Map<String, Object> mapList = new HashMap<>();
         try {
-            mapList = objectMapper.readValue(result, new TypeReference<Map<String, Object>>() {});
+            mapList = objectMapper.readValue(result, new TypeReference<Map<String, Object>>() {
+            });
         } catch (IOException e) {
             System.out.println("调用" + parmasMap + "接口报错,接口返回结果是：" + result);
         }
         return mapList;
     }
-
 
     // 计算完成之后保存计算结果
     public int onResultOk(String _dd_id, String stime, String etime, String taskID, String DD_DISTRIBY) {
@@ -550,33 +550,37 @@ public class HuishuiApiService {
 
                             double _data = vals.get(_index).asDouble();
                             BDMS_PREDICTPojo pREDICT = new BDMS_PREDICTPojo();
-                            if (dataType == 1) {// 水位，取五分钟的数据
-                                String uuid = UUID.randomUUID().toString().replaceAll("-", "").substring(0, 16);
-                                pREDICT.setID(uuid);
-                                pREDICT.setUSERID("自动预报");
-                                pREDICT.setSTCD(stcd);
-                                pREDICT.setYMDHM(formattedDateTimeString);
-                                pREDICT.setPLAN_N(dd_id);
-                                pREDICT.setDATA_TYPE(String.valueOf(dataType));
-                                pREDICT.setDATA(Float.parseFloat(String.format("%.2f", _data)));
-                                bdms_predictSql.add(pREDICT);
-                            } else {// 其他取一小时一个数据
-                                int minute = localDateTime.getMinute(); // 获取分钟部分
-                                if (minute == 0) {
-                                    if (dataType == 15 || dataType == 14) {// 水面积和蓄量需要转单位：万m³转百万m³，平方米转平方公里
-                                        _data = _data / 1000000;
-                                    }
-                                    String uuid = UUID.randomUUID().toString().replaceAll("-", "").substring(0, 16);
-                                    pREDICT.setID(uuid);
-                                    pREDICT.setUSERID("自动预报");
-                                    pREDICT.setSTCD(stcd);
-                                    pREDICT.setYMDHM(formattedDateTimeString);
-                                    pREDICT.setPLAN_N(dd_id);
-                                    pREDICT.setDATA_TYPE(String.valueOf(dataType));
-                                    pREDICT.setDATA(Float.parseFloat(String.format("%.2f", _data)));
-                                    bdms_predictSql.add(pREDICT);
-                                }
+                            // if (dataType == 1) {// 水位，取五分钟的数据
+                            if (dataType == 15 || dataType == 14) {// 水面积和蓄量需要转单位：万m³转百万m³，平方米转平方公里
+                                _data = _data / 1000000;
                             }
+                            String uuid = UUID.randomUUID().toString().replaceAll("-", "").substring(0, 16);
+                            pREDICT.setID(uuid);
+                            pREDICT.setUSERID("自动预报");
+                            pREDICT.setSTCD(stcd);
+                            pREDICT.setYMDHM(formattedDateTimeString);
+                            pREDICT.setPLAN_N(dd_id);
+                            pREDICT.setDATA_TYPE(String.valueOf(dataType));
+                            pREDICT.setDATA(Float.parseFloat(String.format("%.2f", _data)));
+                            bdms_predictSql.add(pREDICT);
+                            // } else {// 其他取一小时一个数据
+                            // int minute = localDateTime.getMinute(); // 获取分钟部分
+                            // if (minute == 0) {
+                            // if (dataType == 15 || dataType == 14) {// 水面积和蓄量需要转单位：万m³转百万m³，平方米转平方公里
+                            // _data = _data / 1000000;
+                            // }
+                            // String uuid = UUID.randomUUID().toString().replaceAll("-", "").substring(0,
+                            // 16);
+                            // pREDICT.setID(uuid);
+                            // pREDICT.setUSERID("自动预报");
+                            // pREDICT.setSTCD(stcd);
+                            // pREDICT.setYMDHM(formattedDateTimeString);
+                            // pREDICT.setPLAN_N(dd_id);
+                            // pREDICT.setDATA_TYPE(String.valueOf(dataType));
+                            // pREDICT.setDATA(Float.parseFloat(String.format("%.2f", _data)));
+                            // bdms_predictSql.add(pREDICT);
+                            // }
+                            // }
                         }
                     }
                 }
@@ -639,33 +643,37 @@ public class HuishuiApiService {
 
                             double _data = vals.get(_index).asDouble();
                             BDMS_PREDICTPojo pREDICT = new BDMS_PREDICTPojo();
-                            if (dataType == 1) {// 水位，取五分钟的数据
-                                String uuid = UUID.randomUUID().toString().replaceAll("-", "").substring(0, 16);
-                                pREDICT.setID(uuid);
-                                pREDICT.setUSERID("自动预报");
-                                pREDICT.setSTCD(stcd);
-                                pREDICT.setYMDHM(formattedDateTimeString);
-                                pREDICT.setPLAN_N(dd_id);
-                                pREDICT.setDATA_TYPE(String.valueOf(dataType));
-                                pREDICT.setDATA(Float.parseFloat(String.format("%.2f", _data)));
-                                bdms_predictSql.add(pREDICT);
-                            } else {// 其他取一小时一个数据
-                                int minute = localDateTime.getMinute(); // 获取分钟部分
-                                if (minute == 0) {
-                                    if (dataType == 15 || dataType == 14) {// 水面积和蓄量需要转单位：万m³转百万m³，平方米转平方公里
-                                        _data = _data / 1000000;
-                                    }
-                                    String uuid = UUID.randomUUID().toString().replaceAll("-", "").substring(0, 16);
-                                    pREDICT.setID(uuid);
-                                    pREDICT.setUSERID("自动预报");
-                                    pREDICT.setSTCD(stcd);
-                                    pREDICT.setYMDHM(formattedDateTimeString);
-                                    pREDICT.setPLAN_N(dd_id);
-                                    pREDICT.setDATA_TYPE(String.valueOf(dataType));
-                                    pREDICT.setDATA(Float.parseFloat(String.format("%.2f", _data)));
-                                    bdms_predictSql.add(pREDICT);
-                                }
+                            // if (dataType == 1) {// 水位，取五分钟的数据
+                            if (dataType == 15 || dataType == 14) {// 水面积和蓄量需要转单位：万m³转百万m³，平方米转平方公里
+                                _data = _data / 1000000;
                             }
+                            String uuid = UUID.randomUUID().toString().replaceAll("-", "").substring(0, 16);
+                            pREDICT.setID(uuid);
+                            pREDICT.setUSERID("自动预报");
+                            pREDICT.setSTCD(stcd);
+                            pREDICT.setYMDHM(formattedDateTimeString);
+                            pREDICT.setPLAN_N(dd_id);
+                            pREDICT.setDATA_TYPE(String.valueOf(dataType));
+                            pREDICT.setDATA(Float.parseFloat(String.format("%.2f", _data)));
+                            bdms_predictSql.add(pREDICT);
+                            // } else {// 其他取一小时一个数据
+                            // int minute = localDateTime.getMinute(); // 获取分钟部分
+                            // if (minute == 0) {
+                            // if (dataType == 15 || dataType == 14) {// 水面积和蓄量需要转单位：万m³转百万m³，平方米转平方公里
+                            // _data = _data / 1000000;
+                            // }
+                            // String uuid = UUID.randomUUID().toString().replaceAll("-", "").substring(0,
+                            // 16);
+                            // pREDICT.setID(uuid);
+                            // pREDICT.setUSERID("自动预报");
+                            // pREDICT.setSTCD(stcd);
+                            // pREDICT.setYMDHM(formattedDateTimeString);
+                            // pREDICT.setPLAN_N(dd_id);
+                            // pREDICT.setDATA_TYPE(String.valueOf(dataType));
+                            // pREDICT.setDATA(Float.parseFloat(String.format("%.2f", _data)));
+                            // bdms_predictSql.add(pREDICT);
+                            // }
+                            // }
                         }
                     }
                 }
@@ -806,12 +814,12 @@ public class HuishuiApiService {
                                     } else {
                                         zhanPojo.setCZ(null); // 或者设置默认值 0.0
                                     }
-                                    listZhan.add(zhanPojo);                                    
+                                    listZhan.add(zhanPojo);
                                 }
                                 newFa_name = IntStream.range(0, scheduleObjsArray.size())
-                                            .mapToObj(scheduleObjsArray::getString)
-                                            .collect(Collectors.joining(","));
-                                
+                                        .mapToObj(scheduleObjsArray::getString)
+                                        .collect(Collectors.joining(","));
+
                                 double maxDrp = 0;
                                 if (planName.equals("日常调度")) {
                                     maxDrp = 50;
@@ -1054,6 +1062,7 @@ public class HuishuiApiService {
 
     /**
      * 调模型接口 GetTaskPreset 一次获取所有输出项的水位/蓄量（完整时间序列）
+     * 
      * @param stime 开始时间
      * @param etime 结束时间
      * @return Map<id, PresetItem>，type=1水位，type=14/15蓄量(需/1000000)

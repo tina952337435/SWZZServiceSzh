@@ -28,7 +28,8 @@ public interface ES_PUMP_RData {
 
     List<ES_PUMP_RPojo> selectListNew(@Param(value = "stcd") String stcd,
                                   @Param(value = "stime") String stime,
-                                  @Param(value = "etime") String etime);
+                                  @Param(value = "etime") String etime,
+                                  @Param(value = "wholeHour") boolean wholeHour);
 
     List<ES_PUMP_STAVPojo> selectStAvByRlstm(@Param(value = "rlstm") String rlstm);
 

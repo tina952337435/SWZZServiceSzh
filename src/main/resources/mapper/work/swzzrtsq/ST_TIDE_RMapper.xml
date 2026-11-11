@@ -71,4 +71,16 @@
             where STCD = #{obj.STCD} and TM = #{obj.TM}
         </foreach>
     </update>
+
+    <!-- 清空某站某时间窗内的 HLTDMK（重算前先清，避免多次同步累积出重复标记） -->
+    <update id="clearHlt">
+        update ST_TIDE_R set HLTDMK = null
+        where STCD = #{stcd}
+        <if test="stime != null and stime != ''">
+            <![CDATA[ and TM >= #{stime} ]]>
+        </if>
+        <if test="etime != null and etime != ''">
+            <![CDATA[ and TM <= #{etime} ]]>
+        </if>
+    </update>
 </mapper>

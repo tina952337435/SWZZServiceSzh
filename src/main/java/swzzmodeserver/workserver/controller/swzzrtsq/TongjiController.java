@@ -96,6 +96,35 @@ public class TongjiController {
         return doSync("DAY", stime, etime, stcd, element, 0, "D");
     }
 
+    /**
+     * 小时统计同步。默认回看最近 24 小时（覆盖源库延迟入库与补录修正）。
+     */
+    @RequestMapping("/syncHourData")
+    public ResultUtils syncHourData(
+            @RequestParam(required = false) String stime,
+            @RequestParam(required = false) String etime,
+            @RequestParam(required = false) String stcd,
+            @RequestParam(required = false) String element) {
+        return doSync("HOUR", stime, etime, stcd, element, 24, "H");
+    }
+
+    /**
+     * 小时统计补录：指定时间区间全量重拉 + upsert，用于源库修正后重算。
+     */
+    @RequestMapping("/repairHourData")
+    public ResultUtils repairHourData(
+            @RequestParam(required = false) String stime,
+            @RequestParam(required = false) String etime,
+            @RequestParam(required = false) String stcd,
+            @RequestParam(required = false) String element) {
+        StopWatch watch = new StopWatch();
+        watch.start();
+        if (stime == null || stime.isEmpty() || etime == null || etime.isEmpty()) {
+            return new ResultUtils<>(null, "补录需指定 stime 和 etime", false, 0L, watch.getTime());
+        }
+        return doSync("HOUR", stime, etime, stcd, element, 0, "H");
+    }
+
     private ResultUtils doSync(String period, String stime, String etime, String stcd,
                                String element, int backCount, String backUnit) {
         StopWatch watch = new StopWatch();
@@ -130,6 +159,8 @@ public class TongjiController {
                 return base.minusMonths(count);
             case "Y":
                 return base.minusYears(count);
+            case "H":
+                return base.minusHours(count);
             case "D":
             default:
                 return base.minusDays(count);
