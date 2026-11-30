@@ -13,6 +13,7 @@ import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTRow;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTc;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTcPr;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTblWidth;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTVerticalJc;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTP;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTPPr;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTJc;
@@ -26,6 +27,7 @@ import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTVMerge;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STJc;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STOnOff;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STTblLayoutType;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.STVerticalJc;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STMerge;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STTblWidth;
 import java.math.BigInteger;
@@ -109,7 +111,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
     private ST_RVAV_RData rvavRData;
 
     @Autowired
-    private ST_RIVER_RData stRiverRData;
+    protected ST_RIVER_RData stRiverRData;
 
     @Autowired
     private ST_FLOW_RData stFlowRData;
@@ -121,7 +123,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
     private GetWaterViewNewServer getWaterViewNewServer;
 
     @Autowired
-    private TideTjServer tideTjServer;
+    protected TideTjServer tideTjServer;
 
     @Autowired
     private RTSQST_PPTN_RData pptnData;
@@ -133,7 +135,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
     private ST_AREA_BData areaBData;
 
     @Autowired
-    private ST_MONTHAVG_RData monthavgRData;
+    protected ST_MONTHAVG_RData monthavgRData;
 
     @Autowired
     private EmergencyResponseInfoData emergencyResponseData;
@@ -141,29 +143,29 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
     @Value("${http.urlPath.dzxmTraeApi}")
     private String dzxmTraeApi;
 
-    private static final DecimalFormat df = new DecimalFormat("0.0");
+    protected static final DecimalFormat df = new DecimalFormat("0.0");
     /** 表3 水位/潮位保留两位小数 */
-    private static final DecimalFormat df2 = new DecimalFormat("0.00");
+    protected static final DecimalFormat df2 = new DecimalFormat("0.00");
 
     /** 雨量站点 PID */
     private static final String RAIN_PID = "201901101419326076-1-1";
 
     /** 潮位/表3 代表站各区域对应的站点分组 PID（对齐 C#，代表站按 PID 取，不再用防汛代表站 TIDE_PID） */
-    private static final String PID_HANGZHOUWAN = "2022052614021171914"; // 杭州湾
-    private static final String PID_CHANGJIANGKOU = "2022052614015889640"; // 长江口
-    private static final String PID_HUANGPUJIANG = "2022052614063941515"; // 黄浦江上游支流
-    private static final String PID_SUZHOUHE = "2022052614185892088"; // 苏州河（与黄浦江上游支流同属「黄浦江上游省市边界及苏州河」）
-    private static final String PID_HUANGPUJIANG_GL = "2022052614041099992"; // 黄浦江干流段（表3 沿江沿海及黄浦江干流组）
+    protected static final String PID_HANGZHOUWAN = "2022052614021171914"; // 杭州湾
+    protected static final String PID_CHANGJIANGKOU = "2022052614015889640"; // 长江口
+    protected static final String PID_HUANGPUJIANG = "2022052614063941515"; // 黄浦江上游支流
+    protected static final String PID_SUZHOUHE = "2022052614185892088"; // 苏州河（与黄浦江上游支流同属「黄浦江上游省市边界及苏州河」）
+    protected static final String PID_HUANGPUJIANG_GL = "2022052614041099992"; // 黄浦江干流段（表3 沿江沿海及黄浦江干流组）
 
     /** 潮位详述文字各段硬编码代表站：[显示名, 站码]（站码来自 C# getQXKB_SWQK，不在表3 的 PID 分组里） */
-    private static final String[][] SWQK_GL_STATIONS = {
+    protected static final String[][] SWQK_GL_STATIONS = {
             { "杭州湾芦潮港站", "63405800" },
             { "长江口高桥站", "62701710" },
             { "黄浦江干流吴淞口站", "63401750" },
             { "黄浦公园站", "63401500" },
             { "米市渡站", "63401100" },
     };
-    private static final String[][] SWQK_ZLSZ_STATIONS = {
+    protected static final String[][] SWQK_ZLSZ_STATIONS = {
             { "黄浦江上游支流掘石港洙泾站", "63402300" },
             { "拦路港泖甸站", "63403100" },
             { "太浦河金泽站", "63403200" },
@@ -171,12 +173,32 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
             { "黄良浦港枫围站", "63402500" },
             { "苏州河北新泾站", "63405150" },
     };
-    private static final String[][] SWQK_SLP_STATIONS = {
+    protected static final String[][] SWQK_SLP_STATIONS = {
             { "青松片青浦南门", "63404000" },
             { "嘉宝北片嘉定南门", "63405480" },
             { "浦南东片张堰", "63401900" },
             { "浦东片南桥", "63404500" },
     };
+
+    /**
+     * 站码纠错表：历史分组里挂的废旧站码 → 现行站码。
+     *
+     * <p>黄浦江上游支流分组（{@link #PID_HUANGPUJIANG}）下的「茹塘」挂的是旧码 63402620，
+     * 这个站码在 ST_STBPRP_B 里根本不存在，ST_RIVER_R 也没有数据，表3 会输出一整行空白
+     * （站名/河流/区/月最高全空）。现行站码是 63402460。统一在 {@link #collectPidStcds}
+     * 里归一化，表3 和潮位详述文字都能拿到正确站点。
+     */
+    private static final Map<String, String> STCD_ALIAS = new HashMap<>();
+
+    static {
+        STCD_ALIAS.put("63402620", "63402460"); // 茹塘：旧码 → 现行码
+    }
+
+    /** 按 {@link #STCD_ALIAS} 归一化站码，无对应关系时原样返回 */
+    protected static String fixStcd(String stcd) {
+        String fixed = STCD_ALIAS.get(stcd);
+        return fixed != null ? fixed : stcd;
+    }
 
     /** 表3「水利控制片」硬编码代表站：[站码, 片名]（站码/片名来自 C# getSWZHANTOPMonth） */
     private static final String[][] SLP_TABLE_STATIONS = {
@@ -191,15 +213,17 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
             { "63425700", "浦东片" },
             { "63404970", "浦东片" },
             { "63404830", "浦东片" },
-            { "63403120", "太北片" },
+            // 太北片代表站是莲盛 63403130。63403120 是「油墩港闸（闸内）」（BSNM/RVNM 都为空），
+            // 串到表里会出现「太北片 / 油墩港闸（闸内） / 空 / 松江区」这种明显不是客户口径的行。
+            { "63403130", "太北片" },
             { "63422860", "太南片" },
             { "62724645", "崇明岛片" },
             { "62701620", "横沙岛片" },
     };
 
     /** 表3 区域分组名（代表站按 PID 取，不再按 BSNM 分组） */
-    private static final String GROUP1_NAME = "沿江沿海及黄浦江干流";
-    private static final String GROUP2_NAME = "黄浦江上游省市边界及苏州河";
+    protected static final String GROUP1_NAME = "沿江沿海及黄浦江干流";
+    protected static final String GROUP2_NAME = "黄浦江上游省市边界及苏州河";
 
     /** 表格可用总宽（twips）= A4 纵向 11906 - 左右页边距 1800×2 */
     private static final int TABLE_TOTAL_W = 8306;
@@ -211,7 +235,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
     private static final int W_TABLE2_FIRST_COL = 2400;
 
     /** 表3 潮位 9 列列宽（模板原为 8779，等比缩到 TABLE_TOTAL_W 以免超出版心） */
-    private static final int[] W_TABLE3 = { 1600, 1125, 1021, 671, 805, 939, 671, 804, 670 };
+    protected static final int[] W_TABLE3 = { 1600, 1125, 1021, 671, 805, 939, 671, 804, 670 };
 
     // ===== 逐场暴雨说明 + 等值面图（$XQKB_BYNUMBER$ 段落）=====
 
@@ -455,6 +479,8 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
         // 页脚页码用的是主题字体 Calibri，Aspose 生成的子集里没有数字字形，页码会变成方框/问号，
         // 写死成中文字体，和正文用同一套字体数据
         DocxReplaceUtil.forceHeaderFooterFont(doc, "宋体");
+        // 数字/西文统一用新罗马（Times New Roman），中文保持宋体/仿宋（客户要求）
+        DocxReplaceUtil.forceNumberFont(doc, "Times New Roman");
     }
 
     /**
@@ -536,7 +562,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
      * 分区名归一化：不同表对同一分区的叫法略有差异（如 ST_STBPRP_B.ADDVNM 用「浦东新区」、
      * ST_AREA_B.AREANAME 用「浦东区」；崇明县/崇明区）。数据库不能改，这里统一成一种再匹配。
      */
-    private String normalizeAreaName(String name) {
+    protected String normalizeAreaName(String name) {
         if (name == null) {
             return null;
         }
@@ -558,7 +584,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
      *
      * @return 分区名（已归一化） → 多年平均面雨量（含 key=「全市」）
      */
-    private Map<String, Double> queryManyYearAreaRain(String month) {
+    protected Map<String, Double> queryManyYearAreaRain(String month) {
         Map<String, Double> result = new LinkedHashMap<>();
         try {
             int m = Integer.parseInt(month);
@@ -629,7 +655,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
      *
      * @return 多年平均雨日，无数据返回 null
      */
-    private Double queryCityManyYearRainyDays(String month) {
+    protected Double queryCityManyYearRainyDays(String month) {
         try {
             int m = Integer.parseInt(month);
             List<ST_RAINYDAY_RPojo> list = rainydayRData.selectByMonthYear(m, 1991);
@@ -651,7 +677,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
     }
 
     /** 查日降水，计算每日最大站雨量 + 每日面雨量 */
-    private DailyRainResult queryDailyRain(List<String> stcdList, String year, String month) {
+    protected DailyRainResult queryDailyRain(List<String> stcdList, String year, String month) {
         DailyRainResult result = new DailyRainResult();
         try {
             int y = Integer.parseInt(year);
@@ -802,7 +828,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
      * 黄浦江上游省市边界及苏州河（黄浦江上游支流/片界河道）
      * 水利片（其余 BSNM 即片名，区域列直接放片名）
      */
-    private List<String[]> buildTideTable(String year, String month) {
+    protected List<String[]> buildTideTable(String year, String month) {
         List<String[]> tableData = new ArrayList<>();
         try {
             int y = Integer.parseInt(year);
@@ -925,7 +951,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
      * 注：C# 段1 里把「黄浦江上游」这个 PID 又标成「黄浦江干流」，沿用其标签。
      * XQKB_SWQSLP（水利控制片 4 水位站）月平均水位用 ST_MONTHAVG_R TYPE=「多年月平均高潮位」做基准。
      */
-    private String[] buildSwqkText(String year, String month) {
+    protected String[] buildSwqkText(String year, String month) {
         String[] seg = new String[] { "", "", "", "" };
         try {
             int y = Integer.parseInt(year);
@@ -974,6 +1000,11 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
             // 3. 按站点分组 PID 取各区域代表站（对齐 C#，不用 BSNM——BSNM 的站数对不上）
             List<TideTjPojo> hz = filterTideByPid(tideList, PID_HANGZHOUWAN);
             List<TideTjPojo> cjk = filterTideByPid(tideList, PID_CHANGJIANGKOU);
+            // 黄浦江干流段（吴淞口以下）：不能拿 hpj 代替，hpj 是上游支流 + 苏州河
+            List<TideTjPojo> gl = filterTideByPid(tideList, PID_HUANGPUJIANG_GL);
+            // 长江口 + 黄浦江干流，客户端径合并成一句「长江口及黄浦江干流月平均高潮位…」
+            List<TideTjPojo> cjkGl = new ArrayList<>(cjk);
+            cjkGl.addAll(gl);
             // 黄浦江上游省市边界及苏州河 = 黄浦江上游支流 + 苏州河 两个 PID
             List<TideTjPojo> hpj = filterTideByPid(tideList, PID_HUANGPUJIANG, PID_SUZHOUHE);
 
@@ -986,11 +1017,12 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
 
             // 5. XQKB_SWQKGL：沿江沿海及黄浦江干流 + 5 个代表站
             StringBuilder sb1 = new StringBuilder();
-            sb1.append("沿江沿海及黄浦江干流：").append(m).append("月，沿江沿海及黄浦江干流最高潮位均出现在天文大潮期间 ，")
+            sb1.append("沿江沿海及黄浦江干流：").append(m).append("月，沿江沿海及黄浦江干流最高潮位均出现在天文大潮期间，")
                     .append("其中杭州湾月最高潮位与常年").append(rangeDesc(maxCha(hz, maxAvg))).append("，")
                     .append("长江口最高潮位与常年").append(rangeDesc(maxCha(cjk, maxAvg))).append("、")
-                    .append("黄浦江干流最高潮位与常年").append(rangeDesc(maxCha(hpj, maxAvg))).append("；")
-                    .append("杭州湾月平均高潮位比常年").append(rangeDesc(highCha(hz, highAvg))).append("，");
+                    .append("黄浦江干流最高潮位与常年").append(rangeDesc(maxCha(gl, maxAvg))).append("；")
+                    .append("长江口及黄浦江干流月平均高潮位比常年").append(rangeDesc(highCha(cjkGl, highAvg)))
+                    .append("，杭州湾月平均高潮位比常年").append(rangeDesc(highCha(hz, highAvg))).append("。");
             for (String[] s : SWQK_GL_STATIONS) {
                 sb1.append(stationTideText(s[0], s[1], tideMap, maxAvg, highAvg));
             }
@@ -1007,7 +1039,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
 
             // 7. XQKB_SWQSLP：水利控制片（4 个水位站，月最高水位 vs 多年平均月最高潮位、月平均水位 vs 常年月平均水位）
             StringBuilder sb3 = new StringBuilder();
-            sb3.append("水利控制片：水利控制片内水位       。");
+            sb3.append("水利控制片：水利控制片内水位").append(slpOverallDesc(tideMap, highAvg)).append("。");
             for (String[] s : SWQK_SLP_STATIONS) {
                 sb3.append(stationWaterText(s[0], s[1], tideMap, maxAvg, highAvg));
             }
@@ -1018,8 +1050,43 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
         return seg;
     }
 
+    /**
+     * 水利控制片总体情况：4 个水位站「月平均水位 - 常年月平均水位」差值的平均数，
+     * 在 ±0.05m 以内 → 「总体平稳」，否则按正负说「总体偏高 / 总体偏低」。
+     *
+     * <p>判法与 {@link #tideOverallDesc} 一致：用平均数而不是逐站判断，避免个别站的正常波动
+     * 把整句带偏。代表站或常年值缺失时退回「总体平稳」（客户模板里这句话必须有内容，
+     * 之前是硬编码的空格，生成出来是「水利控制片内水位       。」）。
+     */
+    protected String slpOverallDesc(Map<String, TideTjPojo> tideMap, Map<String, Double> highAvg) {
+        String steady = "总体平稳";
+        try {
+            double sum = 0;
+            int n = 0;
+            for (String[] s : SWQK_SLP_STATIONS) {
+                TideTjPojo t = tideMap.get(s[1]);
+                Double avg = highAvg.get(s[1]);
+                if (t != null && t.getAVGZ() != null && avg != null) {
+                    sum += t.getAVGZ() - avg;
+                    n++;
+                }
+            }
+            if (n == 0) {
+                return steady;
+            }
+            double avg = sum / n;
+            if (Math.abs(avg) <= 0.05) {
+                return steady;
+            }
+            return avg > 0 ? "总体偏高" : "总体偏低";
+        } catch (Exception e) {
+            e.printStackTrace();
+            return steady;
+        }
+    }
+
     /** 按站点分组 PID（可多个，合并取并集）取站码集合（PID 在 SWZZ_RTSQ 库的 ST_STBPRP_B_QU，数据已同步对齐 C#） */
-    private Set<String> collectPidStcds(String... pids) {
+    protected Set<String> collectPidStcds(String... pids) {
         Set<String> stcds = new LinkedHashSet<>();
         try {
             for (String pid : pids) {
@@ -1027,7 +1094,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
                 if (quList != null) {
                     for (ST_STBPRP_B_QUPojo p : quList) {
                         if (p.getSTCD() != null) {
-                            stcds.add(p.getSTCD());
+                            stcds.add(fixStcd(p.getSTCD()));
                         }
                     }
                 }
@@ -1039,7 +1106,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
     }
 
     /** 从 tideList 里筛出指定 PID（可多个）下的站 */
-    private List<TideTjPojo> filterTideByPid(List<TideTjPojo> tideList, String... pids) {
+    protected List<TideTjPojo> filterTideByPid(List<TideTjPojo> tideList, String... pids) {
         Set<String> stcds = collectPidStcds(pids);
         List<TideTjPojo> result = new ArrayList<>();
         for (TideTjPojo t : tideList) {
@@ -1051,7 +1118,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
     }
 
     /** 各站「月最高潮位 - 多年平均月最高潮位」差值，升序 */
-    private List<Double> maxCha(List<TideTjPojo> sts, Map<String, Double> maxAvg) {
+    protected List<Double> maxCha(List<TideTjPojo> sts, Map<String, Double> maxAvg) {
         List<Double> chas = new ArrayList<>();
         for (TideTjPojo t : sts) {
             Double avg = maxAvg.get(t.getSTCD());
@@ -1064,7 +1131,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
     }
 
     /** 各站「月平均高潮位 - 多年月平均高潮位」差值，升序 */
-    private List<Double> highCha(List<TideTjPojo> sts, Map<String, Double> highAvg) {
+    protected List<Double> highCha(List<TideTjPojo> sts, Map<String, Double> highAvg) {
         List<Double> chas = new ArrayList<>();
         for (TideTjPojo t : sts) {
             Double avg = highAvg.get(t.getSTCD());
@@ -1189,7 +1256,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
      * <li>去年同期：ST_RVAV_R 去年同月日均 AVQ 平均。</li>
      * </ul>
      */
-    private String buildLlText(String year, String month) {
+    protected String buildLlText(String year, String month) {
         StringBuilder sb = new StringBuilder();
         try {
             int y = Integer.parseInt(year);
@@ -1227,7 +1294,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
     }
 
     /** 某时段各站日均 AVQ 的平均（ST_RVAV_R STTDRCD=1，IDTM 减一天返回实际数据日期） */
-    private Map<String, Double> avgAvq(List<String> stcds, LocalDate startDate, LocalDate endDate) {
+    protected Map<String, Double> avgAvq(List<String> stcds, LocalDate startDate, LocalDate endDate) {
         Map<String, Double> result = new HashMap<>();
         List<ST_RVAV_RPojo> list = rvavRData.selectCompareList(stcds, "1",
                 startDate + " 00:00:00", endDate + " 23:59:59");
@@ -1264,8 +1331,8 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
                     .append(fmtFlow(cur)).append("m3/s，比常年同期").append(changStr).append("，")
                     .append("比").append(lastYear).append("年同期").append(lastStr).append("。");
         } else {
-            sb.append(stnm).append("，净泄量").append(df2.format(netDischarge)).append("亿m3，平均流量")
-                    .append(fmtFlow(cur)).append("m3/s，与常年同期").append(changStr).append("，")
+            sb.append(stnm).append("，净泄水量").append(df2.format(netDischarge)).append("亿m3，平均流量")
+                    .append(fmtFlow(cur)).append("m3/s，比常年同期").append(changStr).append("，")
                     .append("比").append(lastYear).append("年同期").append(lastStr).append("。");
         }
         return sb.toString();
@@ -1289,7 +1356,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
     // ===================== 太湖流域（XQKB_THSW / XQKB_THSWCJ） =====================
 
     /** 太湖平均水位站（太湖水位，XQKB_THSW） */
-    private static final String TH_AVG_STCD = "63201999";
+    protected static final String TH_AVG_STCD = "63201999";
 
     /** 平望/嘉兴做过基面转换，读取的水位需 +0.26 */
     private static final double Z_BASE_CORRECTION = 0.26;
@@ -1865,7 +1932,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
      * <p>统计窗口取整个日历月（1日0时–末日24时），与表5 长江一致；应急响应是实时事件，
      * 不套水文月的 8 时边界。
      */
-    private String buildYjqkText(String year, String month) {
+    protected String buildYjqkText(String year, String month) {
         try {
             int y = Integer.parseInt(year);
             int m = Integer.parseInt(month);
@@ -1929,7 +1996,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
         return null;
     }
 
-    /** 8时水位：取列表里 TM 等于指定 8时 的水位，取不到则取该时刻前后最近一条 */    private Double zAt8(List<ST_RIVER_RPojo> list, String target) {
+    /** 8时水位：取列表里 TM 等于指定 8时 的水位，取不到则取该时刻前后最近一条 */    protected Double zAt8(List<ST_RIVER_RPojo> list, String target) {
         ST_RIVER_RPojo best = null;
         long bestDiff = Long.MAX_VALUE;
         for (ST_RIVER_RPojo p : list) {
@@ -1966,7 +2033,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
     }
 
     /** 2位小数（null 返回空串） */
-    private String fmt2(Double v) {
+    protected String fmt2(Double v) {
         return v != null ? df2.format(v) : "";
     }
 
@@ -2001,7 +2068,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
     }
 
     /** "yyyy-MM-dd HH:mm:ss" → "M月D日" */
-    private String fmtMonthDay(String tm) {
+    protected String fmtMonthDay(String tm) {
         if (tm == null || tm.length() < 10) {
             return tm != null ? tm : "";
         }
@@ -2096,7 +2163,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
                 cnt10_25++;
             else if (v >= 1)
                 cnt1_10++;
-            else
+            else if (v >= 0.1)
                 cnt0_1++;
         }
         // 各等级出现天数（为0的等级不显示）
@@ -2129,7 +2196,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
      * bili = (当前 - 常年) / 常年 * 10；biliZ = round(bili)；|biliZ| &le; 1 算基本持平，否则多/少成
      * </pre>
      */
-    private String compareToManyYear(double current, double avg) {
+    protected String compareToManyYear(double current, double avg) {
         if (avg == 0) {
             return "基本持平";
         }
@@ -2146,7 +2213,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
      * 雨日与多年平均雨日比较，返回「多X成」「少X成」「基本持平」（对齐 C# getXQYB_JSQKNew）：
      * 成数 = round(|雨日-常年| / 常年 * 10)，成数 > 1 才写多/少，否则基本持平。
      */
-    private String compareRainyDays(int current, double avg) {
+    protected String compareRainyDays(int current, double avg) {
         if (avg == 0) {
             return "基本持平";
         }
@@ -2160,7 +2227,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
     }
 
     /** 整数转中文数字（0-99，对应 C# NumToChinese 的「成」用法；≥100 回退阿拉伯数字） */
-    private String numToChinese(int n) {
+    protected String numToChinese(int n) {
         if (n < 0) {
             n = -n;
         }
@@ -2268,9 +2335,16 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
             List<String> stcdList, String year, String month) {
         StringBuilder sb = new StringBuilder();
 
-        // 暴雨天数分级（按每日最大站雨量：特大暴雨>=200,大暴雨>=100，暴雨50-100，大雨25-50，中雨10-25，小雨0.1-10）
+        // 暴雨天数分级：按「当日最大站雨量」分级，但只统计面雨量 ≥0.1mm 的雨日
+        //（对齐 C#：u.DRP 分级 + u.AVGDRP ≥ 0.1，见非汛期 FXQ 的 appendRainGrade）。
+        // 原来只看最大站雨量：一天里只有一个站落几滴（全市面雨量 <0.1）也会被算成小雨/中雨。
         int tcntDaBaoyu = 0, cntDaBaoyu = 0, cntBaoyu = 0, cntDayu = 0, cntZhongyu = 0, cntXiaoyu = 0;
-        for (double v : dailyRain.dayMaxMap.values()) {
+        for (Map.Entry<String, Double> e : dailyRain.dayMaxMap.entrySet()) {
+            Double avg = dailyRain.dayAvgMap.get(e.getKey());
+            if (avg == null || avg < 0.1 || e.getValue() == null) {
+                continue;
+            }
+            double v = e.getValue();
             if (v >= 200)
                 tcntDaBaoyu++;
             else if (v >= 100)
@@ -2284,9 +2358,10 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
             else if (v >= 0.1)
                 cntXiaoyu++;
         }
-        sb.append("全市发生特大暴雨").append(tcntDaBaoyu).append("天，大暴雨").append(cntDaBaoyu).append("天，暴雨").append(cntBaoyu)
-                .append("天，大雨")
-                .append(cntDayu).append("天，中雨").append(cntZhongyu).append("天，小雨").append(cntXiaoyu).append("天。");
+        // 0 天的等级不写（客户 2026-11-19 要求），全 0 时给一句「未出现降雨」
+        sb.append(joinRainLevels("全市发生", "，", "全市本月未出现降雨。",
+                "特大暴雨", tcntDaBaoyu, "大暴雨", cntDaBaoyu, "暴雨", cntBaoyu,
+                "大雨", cntDayu, "中雨", cntZhongyu, "小雨", cntXiaoyu));
 
         // 最大日雨量
         Map.Entry<String, Double> maxDayEntry = dailyRain.dayMaxMap.entrySet().stream()
@@ -2520,7 +2595,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
     }
 
     /** 安全解析 double，解析失败返回 0 */
-    private double toDouble(String s) {
+    protected double toDouble(String s) {
         if (s == null || s.isEmpty())
             return 0;
         try {
@@ -2970,7 +3045,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
         return row;
     }
 
-    private String getStationName(String stcd, Map<String, ST_STBPRP_BPojo> stationMap) {
+    protected String getStationName(String stcd, Map<String, ST_STBPRP_BPojo> stationMap) {
         if (stcd == null || stcd.isEmpty())
             return "";
         ST_STBPRP_BPojo station = stationMap.get(stcd);
@@ -3044,7 +3119,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
     }
 
     /** 纵向填充表3（一行一站），区域列（第0列）相邻相同值竖向合并 */
-    private void fillTable3(XWPFDocument doc, int tableIndex, List<String[]> data) {
+    protected void fillTable3(XWPFDocument doc, int tableIndex, List<String[]> data) {
         if (data == null || data.isEmpty()) {
             return;
         }
@@ -3157,7 +3232,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
     }
 
     /** 在单元格写入文本（清空原有 run，写入第一个 run） */
-    private void setCellText(XWPFTableCell cell, String text) {
+    protected void setCellText(XWPFTableCell cell, String text) {
         List<XWPFParagraph> paras = cell.getParagraphs();
         XWPFParagraph p;
         if (paras == null || paras.isEmpty()) {
@@ -3177,7 +3252,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
     }
 
     /** 设置单元格竖向合并：restart=true 合并起点，false 续合并（continue） */
-    private void setVMerge(XWPFTableCell cell, boolean restart) {
+    protected void setVMerge(XWPFTableCell cell, boolean restart) {
         CTTc ctTc = cell.getCTTc();
         CTTcPr tcPr = ctTc.isSetTcPr() ? ctTc.getTcPr() : ctTc.addNewTcPr();
         CTVMerge vMerge = tcPr.isSetVMerge() ? tcPr.getVMerge() : tcPr.addNewVMerge();
@@ -3231,7 +3306,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
      * 直接遍历 CT 结构可覆盖全部单元格。</li>
      * </ol>
      */
-    private void setTableFontAndBold(XWPFTable table) {
+    protected void setTableFontAndBold(XWPFTable table) {
         String fontName = "仿宋_GB2312";
         BigInteger szHalfPoint = BigInteger.valueOf(18); // 小五 = 9pt = 18 半磅
         List<CTRow> rows = table.getCTTbl().getTrList();
@@ -3270,7 +3345,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
      *
      * @param colWidths 各列宽度（twips），逐列对应；列数多于数组时最后一列宽度沿用
      */
-    private void setTableFixedWidth(XWPFTable table, int[] colWidths) {
+    protected void setTableFixedWidth(XWPFTable table, int[] colWidths) {
         if (colWidths == null || colWidths.length == 0) {
             return;
         }
@@ -3477,14 +3552,19 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
         }
     }
 
-    private void centerTable(XWPFDocument doc, int tableIndex) {
+    protected void centerTable(XWPFDocument doc, int tableIndex) {
         List<XWPFTable> tables = doc.getTables();
         if (tableIndex >= tables.size())
             return;
         XWPFTable table = tables.get(tableIndex);
         for (XWPFTableRow row : table.getRows()) {
             for (XWPFTableCell cell : row.getTableCells()) {
-                cell.setVerticalAlignment(XWPFTableCell.XWPFVertAlign.CENTER);
+                // 不能调 cell.setVerticalAlignment()：POI 4.1.0 里它每次都 addNewVAlign()，
+                // 模板单元格本来就有 <w:vAlign> 时会变成两个重复元素（Word 里属于非法结构）。
+                CTTc ctTc = cell.getCTTc();
+                CTTcPr tcPr = ctTc.isSetTcPr() ? ctTc.getTcPr() : ctTc.addNewTcPr();
+                CTVerticalJc va = tcPr.isSetVAlign() ? tcPr.getVAlign() : tcPr.addNewVAlign();
+                va.setVal(STVerticalJc.CENTER);
                 for (XWPFParagraph p : cell.getParagraphs()) {
                     p.setAlignment(ParagraphAlignment.CENTER);
                 }
@@ -3493,7 +3573,7 @@ public class MonthlyWaterReportGenerator extends AbstractReportGenerator {
     }
 
     /** 日数据计算结果 */
-    private static class DailyRainResult {
+    protected static class DailyRainResult {
         Map<String, Double> dayMaxMap = new LinkedHashMap<>(); // 日期 -> 当日最大站雨量
         Map<String, Double> dayAvgMap = new LinkedHashMap<>(); // 日期 -> 当日面雨量
         Map<String, String> dayMaxStationMap = new LinkedHashMap<>(); // 日期 -> 当日最大站雨量的站码

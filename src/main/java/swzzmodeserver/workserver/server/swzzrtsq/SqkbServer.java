@@ -14,6 +14,7 @@ import org.apache.poi.xwpf.usermodel.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 import swzzmodeserver.tools.DateUtil;
 import swzzmodeserver.tools.PdfUtil;
 import swzzmodeserver.tools.ResultUtils;
@@ -35,6 +36,7 @@ import javax.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.lang.reflect.Array;
 import java.net.URLEncoder;
 import java.text.DecimalFormat;
@@ -49,6 +51,18 @@ public class SqkbServer {
 
     @Value("${file.path.templatefilepath}")
     private String templateFilePath;
+
+    /** 后端自身地址（DS 容器可达），Aspose 转 PDF 失败时用它拼源文件地址给 DocumentServer 转 */
+    @Value("${onlyoffice.self.url:}")
+    private String onlyofficeSelfUrl;
+
+    /** DocumentServer 内网直连地址，如 http://172.16.196.17:8090 */
+    @Value("${onlyoffice.download.base-url:}")
+    private String onlyofficeDownloadBaseUrl;
+
+    /** 与 DocumentServer 的 JWT_SECRET 一致；留空表示没开 JWT */
+    @Value("${onlyoffice.jwt.secret:}")
+    private String onlyofficeJwtSecret;
 
     @Autowired
     private RTSQST_PPTN_RData data;
@@ -391,7 +405,12 @@ public class SqkbServer {
 
     /**
      * 校核流程：更新已有Word和PDF文件中的校核人，并记录到数据库
-     * 
+     *
+     * <p>校核改成在线编辑后，这里处理的 docx 是 DocumentServer 存过的：Aspose 15.8 解析不了
+     * （{@code FileCorruptedException}），所以 Aspose 走不通时改用 POI 改文字、PDF 用
+     * DocumentServer 兜底转换。改的是<b>评审人在线编辑保存后的最新版本</b>——前端会先让
+     * DocumentServer 强制保存并等改稿回传，再调这个接口。
+     *
      * @param xqkbId   报告ID
      * @param reviewer 新校核人姓名
      */
@@ -407,26 +426,73 @@ public class SqkbServer {
             if (fileName == null || fileName.isEmpty()) {
                 return new ResultUtils<>(null, "文件名不存在", false);
             }
-
-            // 2. 文件路径
-            String savePath = templateFilePath + File.separator + "sqkb" + File.separator;
-            String docxPath = savePath + fileName;
-            String pdfPath = docxPath.replace(".docx", ".pdf");
-
-            File docxFile = new File(docxPath);
-            if (!docxFile.exists()) {
-                return new ResultUtils<>(null, "Word文件不存在: " + fileName, false);
+            if ("2".equals(record.getXQKB_CHECK_STATUS())) {
+                return new ResultUtils<>(null, "该报告已归档，不能再校核", false);
             }
 
-            // 3. 用Aspose修改Word：正则匹配"校核：XXX" → "校核：新名字"
-            com.aspose.words.Document doc = new com.aspose.words.Document(docxPath);
-            doc.getRange().replace(java.util.regex.Pattern.compile("校核：[^ ]+"), "校核：" + reviewer);
-            doc.save(docxPath);
+            // 2. 文件路径：按报表类型走 ReportFileLocator（水情快报 → sqkb/）。
+            //    不能写死 sqkb 目录：记录里只存文件名，改目录规则时这里会悄悄找不到文件。
+            File docxFile = swzzmodeserver.workserver.report.ReportFileLocator.formalFile(
+                    templateFilePath, record.getXQKB_TYPE(), fileName);
+            if (!docxFile.exists()) {
+                // 老记录的类型字段可能是空的或者别的写法，退回这个方法原来写死的 sqkb 目录
+                File legacy = new File(templateFilePath + File.separator + "sqkb" + File.separator + fileName);
+                if (!legacy.exists()) {
+                    return new ResultUtils<>(null, "Word文件不存在: " + fileName, false);
+                }
+                docxFile = legacy;
+            }
+            String docxPath = docxFile.getAbsolutePath();
+            String pdfPath = docxPath.replace(".docx", ".pdf");
 
-            // 5. 重新生成PDF
-            doc.save(pdfPath, com.aspose.words.SaveFormat.PDF);
+            // 3. 改「校核：XXX」并重新出 PDF。
+            //    客户定的规则：报告里没有「校核」这行的（月报简报/非汛期月报/预报专报/滚动/水位等），
+            //    不改报告内容、也不重出 PDF，只走流程（下面更新库里的校核人/状态）。
+            java.util.regex.Pattern reviewPattern = java.util.regex.Pattern.compile("校核：[^ ]+");
+            String reviewerText = "校核：" + reviewer;
+            String pdfError = null;
+            boolean docChanged = false;
+            try {
+                // Aspose 能读（POI 生成的原始稿件）：文字和 PDF 一次搞定，格式最稳
+                com.aspose.words.Document doc = new com.aspose.words.Document(docxPath);
+                int n = doc.getRange().replace(reviewPattern, reviewerText);
+                if (n > 0) {
+                    doc.save(docxPath);
+                    doc.save(pdfPath, com.aspose.words.SaveFormat.PDF);
+                    docChanged = true;
+                }
+            } catch (Throwable asposeEx) {
+                // 在线编辑过的文件走到这里：DS 把模板里的 VML 改写成 DrawingML，老 Aspose 解析不了
+                System.out.println("Aspose 处理校核标记失败，改用 POI：" + asposeEx.getMessage());
+            }
+            if (!docChanged) {
+                int n = swzzmodeserver.tools.DocxReplaceUtil.replaceRegex(docxFile, reviewPattern, reviewerText);
+                if (n > 0) {
+                    docChanged = true;
+                    pdfError = PdfUtil.doc2pdfWithError(docxPath, pdfPath);
+                    if (pdfError != null) {
+                        // 与 OnlyOfficeCallbackController.saveFormalFile 同一套兜底：让 DS 自己转
+                        String base = onlyofficeSelfUrl == null ? "" : onlyofficeSelfUrl.trim();
+                        while (base.endsWith("/")) {
+                            base = base.substring(0, base.length() - 1);
+                        }
+                        String dsError = swzzmodeserver.tools.DsPdfConverter.convert(
+                                onlyofficeDownloadBaseUrl,
+                                base + "/SWZZ_REPORT_GENERATOR/file/" + xqkbId,
+                                pdfPath, onlyofficeJwtSecret, "jiaohe_" + xqkbId);
+                        if (dsError != null) {
+                            pdfError = pdfError + "；DocumentServer 转换也失败：" + dsError;
+                            System.out.println("校核后 PDF 生成失败（Aspose 和 DocumentServer 都失败）：" + pdfError);
+                        } else {
+                            pdfError = null;
+                        }
+                    }
+                } else {
+                    System.out.println("报告里没有「校核」行，不改报告内容，只记录校核流程：" + docxPath);
+                }
+            }
 
-            // 6. 更新数据库记录
+            // 4. 更新数据库记录
             XQKB_LISTPojo update = new XQKB_LISTPojo();
             update.setXQKB_ID(xqkbId);
             update.setXQKB_JIAOHE(reviewer);
@@ -439,11 +505,150 @@ public class SqkbServer {
             Map<String, String> result = new HashMap<>();
             result.put("reviewer", reviewer);
             result.put("fileName", fileName);
+            if (pdfError != null) {
+                result.put("pdfError", pdfError);
+                return new ResultUtils<>(result,
+                        "校核人已记录，但 PDF 生成失败：" + pdfError + "（Word 文件正常）", true);
+            }
             return new ResultUtils<>(result, "校核人更新成功！", true);
 
         } catch (Exception e) {
             e.printStackTrace();
             return new ResultUtils<>(null, "更新校核人失败：" + e.getMessage(), false);
+        }
+    }
+
+    /**
+     * 归档流程：已校核的报告置为「已归档」并锁定。
+     *
+     * <p>只改状态（{@code XQKB_CHECK_STATUS=2}），不碰文件、不记录归档人/时间——
+     * 客户定的是「只标记 + 完全锁定」。归档后前端不再给编辑/校核/删除入口，
+     * 后端在删除和再次校核上也会拦住（见 {@link #updateReviewer} 和 XQKB_LISTController.remove）。
+     *
+     * @param xqkbId   报告ID
+     * @param archiver 归档人（当前登录人，暂未落库，预留）
+     */
+    public ResultUtils<Map<String, String>> archiveRecord(String xqkbId, String archiver) {
+        try {
+            XQKB_LISTPojo record = xqkbListData.selectOne(xqkbId);
+            if (record == null) {
+                return new ResultUtils<>(null, "报告不存在", false);
+            }
+            String status = record.getXQKB_CHECK_STATUS();
+            if ("2".equals(status)) {
+                return new ResultUtils<>(null, "该报告已归档，无需重复归档", false);
+            }
+            if (!"1".equals(status)) {
+                return new ResultUtils<>(null, "该报告尚未校核，不能归档（请先校核）", false);
+            }
+
+            XQKB_LISTPojo update = new XQKB_LISTPojo();
+            update.setXQKB_ID(xqkbId);
+            update.setXQKB_CHECK_STATUS("2");
+            xqkbListData.upDateOne(update);
+
+            Map<String, String> result = new HashMap<>();
+            result.put("xqkbId", xqkbId);
+            return new ResultUtils<>(result, "归档成功！", true);
+        } catch (Exception e) {
+            e.printStackTrace();
+            return new ResultUtils<>(null, "归档失败：" + e.getMessage(), false);
+        }
+    }
+
+    /**
+     * 上传审核人线下改好的 docx：覆盖现有 Word 并重新生成 PDF。
+     *
+     * <p>审核是大领导线下把关，改完的文件得回传系统，否则归档锁的还是审核前的版本。
+     * 归档前（未校核/已校核）都能传，已归档的拒绝。覆盖后文件名保持和记录一致
+     * （列表下载、在线编辑的链接都靠 XQKB_FILE 拼，改名字就全断了）。
+     *
+     * @param xqkbId 报告ID
+     * @param file   上传的 docx
+     */
+    public ResultUtils<Map<String, String>> uploadReviewFile(String xqkbId, MultipartFile file) {
+        try {
+            XQKB_LISTPojo record = xqkbListData.selectOne(xqkbId);
+            if (record == null) {
+                return new ResultUtils<>(null, "报告不存在", false);
+            }
+            if ("2".equals(record.getXQKB_CHECK_STATUS())) {
+                return new ResultUtils<>(null, "该报告已归档，不能上传", false);
+            }
+            if (file == null || file.isEmpty()) {
+                return new ResultUtils<>(null, "请选择要上传的文件", false);
+            }
+            String original = file.getOriginalFilename();
+            if (original == null || !original.toLowerCase().endsWith(".docx")) {
+                return new ResultUtils<>(null, "只支持上传 docx 文件", false);
+            }
+
+            // 覆盖记录对应的正式文件，文件名保持和记录一致
+            String fileName = record.getXQKB_FILE();
+            if (fileName == null || fileName.trim().isEmpty()) {
+                fileName = original;
+            }
+            File docxFile = swzzmodeserver.workserver.report.ReportFileLocator.formalFile(
+                    templateFilePath, record.getXQKB_TYPE(), fileName);
+            File parent = docxFile.getParentFile();
+            if (parent != null && !parent.exists()) {
+                parent.mkdirs();
+            }
+
+            // 先写临时文件再替换：传一半失败不会把原稿覆盖坏
+            File tmp = new File(docxFile.getAbsolutePath() + ".uploadtmp");
+            try (InputStream in = file.getInputStream(); FileOutputStream out = new FileOutputStream(tmp)) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    out.write(buf, 0, n);
+                }
+            }
+            if (tmp.length() < 4 || !looksLikeDocx(tmp)) {
+                tmp.delete();
+                return new ResultUtils<>(null, "上传的不是有效的 docx 文件", false);
+            }
+            java.nio.file.Files.move(tmp.toPath(), docxFile.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+
+            // 重新生成 PDF（审核人用 Word/WPS 改的，Aspose 能读；读不了再回落 DS，跟 saveFormalFile 同一套）
+            String pdfPath = docxFile.getAbsolutePath().replace(".docx", ".pdf");
+            String pdfError = PdfUtil.doc2pdfWithError(docxFile.getAbsolutePath(), pdfPath);
+            if (pdfError != null) {
+                String base = onlyofficeSelfUrl == null ? "" : onlyofficeSelfUrl.trim();
+                while (base.endsWith("/")) {
+                    base = base.substring(0, base.length() - 1);
+                }
+                String dsError = swzzmodeserver.tools.DsPdfConverter.convert(
+                        onlyofficeDownloadBaseUrl, base + "/SWZZ_REPORT_GENERATOR/file/" + xqkbId,
+                        pdfPath, onlyofficeJwtSecret, "up_" + xqkbId);
+                if (dsError != null) {
+                    pdfError = pdfError + "；DocumentServer 转换也失败：" + dsError;
+                } else {
+                    pdfError = null;
+                }
+            }
+
+            Map<String, String> result = new HashMap<>();
+            result.put("fileName", fileName);
+            if (pdfError != null) {
+                result.put("pdfError", pdfError);
+                return new ResultUtils<>(result, "文件已上传，但 PDF 生成失败：" + pdfError + "（Word 正常）", true);
+            }
+            return new ResultUtils<>(result, "上传成功！", true);
+        } catch (Exception e) {
+            e.printStackTrace();
+            return new ResultUtils<>(null, "上传失败：" + e.getMessage(), false);
+        }
+    }
+
+    /** docx 是 zip，头两字节固定是 "PK" */
+    private static boolean looksLikeDocx(File file) {
+        try (FileInputStream in = new FileInputStream(file)) {
+            byte[] head = new byte[2];
+            return in.read(head) == 2 && head[0] == 'P' && head[1] == 'K';
+        } catch (Exception e) {
+            return false;
         }
     }
 

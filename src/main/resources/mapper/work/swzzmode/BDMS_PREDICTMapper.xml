@@ -51,6 +51,9 @@
           <foreach collection="stcdlist" open="(" close=")" item="stcd" separator=",">
               #{stcd,jdbcType=VARCHAR}
           </foreach>
+          <if test="sinceTime != null and sinceTime != ''">
+              <![CDATA[ and YMDHM >= #{sinceTime} ]]>
+          </if>
         group by PLAN_N
         <!-- 同一预报起点可能有多个方案，再按方案号倒序保证取到最新生成的那个 -->
         order by min(YMDHM) desc, PLAN_N desc

@@ -86,6 +86,17 @@
 <!--            <AppenderRef ref="DebugLog" />-->
 <!--            <AppenderRef ref="InfoLog" />-->
 <!--        </Logger>-->
+        <!-- 报表/OnlyOffice 这几处的诊断日志：Root 是 warn，info 默认进不了任何文件，
+             这里单独放开，落到 info.log（error 仍照常进 error.log） -->
+        <Logger name="swzzmodeserver.tools.PdfUtil" level="info" additivity="true">
+            <AppenderRef ref="InfoLog" />
+        </Logger>
+        <Logger name="swzzmodeserver.workserver.controller.swzzmode.OnlyOfficeCallbackController" level="info" additivity="true">
+            <AppenderRef ref="InfoLog" />
+        </Logger>
+        <Logger name="swzzmodeserver.workserver.controller.swzzmode.ReportGeneratorController" level="info" additivity="true">
+            <AppenderRef ref="InfoLog" />
+        </Logger>
         <Root level="warn">
             <AppenderRef ref="WarnLog" />
             <AppenderRef ref="ErrLog" />

@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>OnlyOffice 在线编辑 — 本地联调页</title>
+<style>
+  body { font: 14px/1.6 "Microsoft YaHei", sans-serif; margin: 24px; color: #333; }
+  fieldset { border: 1px solid #ddd; margin-bottom: 16px; padding: 12px 16px; border-radius: 4px; }
+  legend { font-weight: bold; color: #555; }
+  label { display: inline-block; min-width: 84px; }
+  input, select { padding: 4px 6px; border: 1px solid #ccc; border-radius: 3px; }
+  input[type=text] { width: 300px; }
+  button { padding: 5px 14px; margin-right: 8px; cursor: pointer; }
+  pre { background: #f6f6f6; border: 1px solid #e0e0e0; padding: 8px; overflow: auto;
+        max-height: 260px; font-size: 12px; }
+  #placeholder { height: 720px; border: 1px dashed #ccc; margin-top: 12px; }
+  .hint { color: #888; font-size: 12px; }
+  #log { font-family: Consolas, monospace; font-size: 12px; white-space: pre-wrap;
+         background: #1e1e1e; color: #d4d4d4; padding: 8px; max-height: 200px; overflow: auto; }
+</style>
+</head>
+<body>
+
+<h2>OnlyOffice 在线编辑 — 本地联调页</h2>
+<p class="hint">
+  这个文件只是开发自测用，不会被打包进服务（doc/ 目录不参与构建）。
+  需要三步都通：① 后端 8808 在跑；② DocumentServer 8088 已启动；③ 上面两边的 JWT 密钥一致。
+</p>
+
+<fieldset>
+  <legend>1. 连接参数</legend>
+  <p><label>后端地址</label><input type="text" id="base" value="http://localhost:8808"></p>
+  <p><label>Authorization</label><input type="text" id="token" style="width:420px"
+        placeholder="登录 token；本地自测可填 JwtUtil 里的 TOKEN_SECRET 常量（不加 Bearer）"></p>
+</fieldset>
+
+<fieldset>
+  <legend>2. 准备一份草稿</legend>
+  <p>
+    <label>报表类型</label>
+    <select id="reportType">
+      <option>水情月报</option>
+      <option>梅雨期报</option>
+      <option>汛期报</option>
+    </select>
+    <label style="min-width:60px">月份</label><input type="month" id="month" value="2026-10">
+    <button onclick="genDraft()">生成草稿</button>
+  </p>
+  <p class="hint">生成成功后 draftKey 会自动填到下面。数据不全的月份会生成失败，换一个月份再试。</p>
+</fieldset>
+
+<fieldset>
+  <legend>3. 打开编辑器</legend>
+  <p>
+    <label>文档 key</label>
+    <input type="text" id="key" placeholder="draft_{draftKey} 或 report_{xqkbId}">
+    <button onclick="openEditor()">打开</button>
+    <button onclick="destroyEditor()">关闭</button>
+  </p>
+  <div id="placeholder"></div>
+</fieldset>
+
+<fieldset>
+  <legend>日志</legend>
+  <div id="log"></div>
+</fieldset>
+
+<fieldset>
+  <legend>后端返回的 config（调试用）</legend>
+  <pre id="config">（还没调）</pre>
+</fieldset>
+
+<script>
+let editor = null;
+
+function log(msg, isErr) {
+  const el = document.getElementById('log');
+  const t = new Date().toLocaleTimeString();
+  el.innerHTML += `<span style="color:${isErr ? '#f48771' : '#b5cea8'}">[${t}]</span> `
+    + String(msg).replace(/[<>&]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[c])) + '\n';
+  el.scrollTop = el.scrollHeight;
+}
+
+function baseUrl() { return document.getElementById('base').value.replace(/\/+$/, ''); }
+
+function authHeaders(extra) {
+  const h = Object.assign({}, extra || {});
+  const token = document.getElementById('token').value.trim();
+  if (token) h['Authorization'] = token;   // TokenInterceptor 读的是原始值，不加 Bearer
+  return h;
+}
+
+// ResultUtils 的字段首字母大写（IsSuccess / Message），Jackson 序列化后可能是
+// isSuccess / IsSuccess 两种形态，两种都认
+function okOf(json) {
+  if (!json) return false;
+  return json.isSuccess !== undefined ? !!json.isSuccess : !!json.IsSuccess;
+}
+function msgOf(json) {
+  if (!json) return '';
+  return json.message || json.Message || '';
+}
+
+async function callApi(path, opts) {
+  opts = opts || {};
+  const resp = await fetch(baseUrl() + path, Object.assign({}, opts, { headers: authHeaders(opts.headers) }));
+  const text = await resp.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch (e) { /* 非 JSON */ }
+  if (!resp.ok) throw new Error('HTTP ' + resp.status + ' ' + (json ? (msgOf(json) || JSON.stringify(json)) : text.slice(0, 200)));
+  return json;
+}
+
+async function genDraft() {
+  const month = document.getElementById('month').value;     // yyyy-MM
+  if (!month) { log('先选月份', true); return; }
+  const [y, m] = month.split('-');
+  const lastDay = new Date(Number(y), Number(m), 0).getDate();
+  const body = {
+    reportType: document.getElementById('reportType').value,
+    stime: `${y}-${m}-01 00:00:00`,
+    etime: `${y}-${m}-${String(lastDay).padStart(2, '0')} 23:59:59`
+  };
+  log('POST /SWZZ_REPORT_GENERATOR/generateDraft ' + JSON.stringify(body));
+  try {
+    const json = await callApi('/SWZZ_REPORT_GENERATOR/generateDraft', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    if (!okOf(json)) throw new Error(msgOf(json) || '接口返回失败');
+    const data = json.data || {};
+    log('草稿生成成功: ' + (data.fileName || '') + ' / ' + (data.docxPath || ''));
+    document.getElementById('key').value = 'draft_' + data.draftKey;
+    log('key = draft_' + data.draftKey);
+  } catch (e) {
+    log('生成草稿失败: ' + e.message, true);
+  }
+}
+
+function loadApiJs(url) {
+  return new Promise((resolve, reject) => {
+    if (window.DocsAPI) { resolve(); return; }
+    const s = document.createElement('script');
+    s.src = url;
+    s.onload = resolve;
+    s.onerror = () => reject(new Error('加载 api.js 失败: ' + url +
+        '（DocumentServer 没起来 / 端口不对 / 浏览器访问不到这个地址）'));
+    document.head.appendChild(s);
+  });
+}
+
+async function openEditor() {
+  const key = document.getElementById('key').value.trim();
+  if (!key) { log('先填文档 key', true); return; }
+  document.getElementById('config').textContent = '（请求中…）';
+  try {
+    const json = await callApi('/SWZZ_ONLYOFFICE/config/' + encodeURIComponent(key));
+    if (!okOf(json)) throw new Error(msgOf(json) || '接口返回失败');
+    const data = json.data;
+    document.getElementById('config').textContent = JSON.stringify(data, null, 2);
+    log('config 拿到: documentServerUrl=' + data.documentServerUrl + ', key=' + data.key
+        + ', jwtEnabled=' + data.jwtEnabled);
+    if (!data.jwtEnabled) log('注意：后端没配 onlyoffice.jwt.secret，如果 DS 开了 JWT 会打不开', true);
+
+    await loadApiJs(data.apiJsUrl);
+    log('api.js 已加载');
+
+    destroyEditor();
+    editor = new DocsAPI.DocEditor('placeholder', data.config);
+    log('DocEditor 已创建，等 DocumentServer 转码（首次一般 3-10 秒）');
+    log('打开后：改几个字 → 点工具栏保存(forcesave) 或直接关标签页 → 看后端控制台是否打印“草稿保存成功”');
+  } catch (e) {
+    log('打开失败: ' + e.message, true);
+    document.getElementById('config').textContent = '（失败，见日志）';
+  }
+}
+
+function destroyEditor() {
+  if (editor) { try { editor.destroyEditor(); } catch (e) {} editor = null; }
+}
+</script>
+
+</body>
+</html>

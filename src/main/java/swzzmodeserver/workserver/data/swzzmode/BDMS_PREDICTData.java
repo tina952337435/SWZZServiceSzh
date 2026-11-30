@@ -34,7 +34,8 @@ public interface BDMS_PREDICTData {
         /**
          * 取包含指定站点、指定数据类型的最新一次预报方案（按预报起点取最新）
          */
-        String selectLatestPlan(@Param("dataType") String dataType, @Param("stcdlist") List<String> stcdlist);
+        String selectLatestPlan(@Param("dataType") String dataType, @Param("stcdlist") List<String> stcdlist,
+                        @Param("sinceTime") String sinceTime);
 
         Integer selectCount(@Param(value = "ID") String ID, @Param(value = "stime") String stime,
                         @Param(value = "etime") String etime,

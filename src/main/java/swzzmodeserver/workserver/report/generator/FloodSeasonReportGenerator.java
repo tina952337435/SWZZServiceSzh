@@ -634,9 +634,9 @@ public class FloodSeasonReportGenerator extends AbstractReportGenerator {
         }
         sb.append("。");
 
-        // 暴雨日统计
-        sb.append("汛期共发生特大暴雨日").append(rs.tbao).append("天、大暴雨日").append(rs.da)
-                .append("天、暴雨日").append(rs.bao).append("天。");
+        // 暴雨日统计：0 天的等级不写（客户 2026-11-19 要求）
+        sb.append(joinRainLevels("汛期共发生", "、", "汛期未出现暴雨。",
+                "特大暴雨日", rs.tbao, "大暴雨日", rs.da, "暴雨日", rs.bao));
 
         // 最大日雨量、最大 60min
         if (rs.maxDay != null) {
@@ -937,9 +937,9 @@ public class FloodSeasonReportGenerator extends AbstractReportGenerator {
             sb.append("汛期");
         }
 
-        // 暴雨日 / 大暴雨日 / 特大暴雨日
-        sb.append("特大暴雨日").append(rs.tbao).append("天、大暴雨日").append(rs.da).append("天、暴雨日")
-                .append(rs.bao).append("天。");
+        // 暴雨日 / 大暴雨日 / 特大暴雨日（0 天的等级不写，客户 2026-11-19 要求）
+        sb.append(joinRainLevels("", "、", "未出现暴雨。",
+                "特大暴雨日", rs.tbao, "大暴雨日", rs.da, "暴雨日", rs.bao));
 
         // 单站最大日雨量
         if (rs.maxDay != null) {
@@ -2788,8 +2788,8 @@ public class FloodSeasonReportGenerator extends AbstractReportGenerator {
         }
         StringBuilder sb = new StringBuilder();
         sb.append("全市平均降水量").append(df.format(cityAvg)).append("mm。")
-                .append("汛期共发生特大暴雨日").append(tbao).append("天、大暴雨日").append(da)
-                .append("天、暴雨日").append(bao).append("天。");
+                .append(joinRainLevels("汛期共发生", "、", "汛期未出现暴雨。",
+                        "特大暴雨日", tbao, "大暴雨日", da, "暴雨日", bao));
         return sb.toString();
     }
 
@@ -2883,8 +2883,15 @@ public class FloodSeasonReportGenerator extends AbstractReportGenerator {
             }
         }
         StringBuilder sb = new StringBuilder();
-        sb.append("按日雨量标准统计，汛期全市暴雨日").append(bao + da + tbao).append("天，其中特大暴雨日")
-                .append(tbao).append("天、大暴雨日").append(da).append("天、暴雨日").append(bao).append("天。");
+        // 分类天数为 0 的不写（客户 2026-11-19 要求）；全部为 0 时只保留总数那句
+        sb.append("按日雨量标准统计，汛期全市暴雨日").append(bao + da + tbao).append("天");
+        String baoLevels = joinRainLevels("，其中", "、", "",
+                "特大暴雨日", tbao, "大暴雨日", da, "暴雨日", bao);
+        if (!baoLevels.isEmpty()) {
+            sb.append(baoLevels);
+        } else {
+            sb.append("。");
+        }
         if (maxEntry != null && maxEntry.getValue() > 0) {
             String stcd = "";
             for (DailyRainResult dr : monthDailyRain.values()) {

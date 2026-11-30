@@ -128,6 +128,8 @@ public class MonthlyWaterReportBriefGenerator extends MonthlyWaterReportGenerato
         // 页脚页码用的是主题字体 Calibri，Aspose 生成的子集里没有数字字形，页码会变成方框/问号，
         // 写死成中文字体，和正文用同一套字体数据
         DocxReplaceUtil.forceHeaderFooterFont(doc, "宋体");
+        // 数字/西文统一用新罗马（Times New Roman），中文保持宋体/仿宋（客户要求）
+        DocxReplaceUtil.forceNumberFont(doc, "Times New Roman");
     }
 
     @Override
@@ -242,17 +244,5 @@ public class MonthlyWaterReportBriefGenerator extends MonthlyWaterReportGenerato
             sb.append("月平均高潮位").append(t.getAVGHZ() != null ? df2.format(t.getAVGHZ()) : "").append("m。");
         }
         return sb.toString();
-    }
-
-    /** 安全解析 double，解析失败返回 0 */
-    private double toDouble(String s) {
-        if (s == null || s.isEmpty()) {
-            return 0;
-        }
-        try {
-            return Double.parseDouble(s);
-        } catch (Exception e) {
-            return 0;
-        }
     }
 }

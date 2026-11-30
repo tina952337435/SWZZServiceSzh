@@ -98,6 +98,12 @@ public class XQKB_LISTController {
         if (null != param.getStcd()) {
             id = param.getStcd();
         }
+        // 归档后完全锁定：已归档（XQKB_CHECK_STATUS=2）的记录不允许删除
+        XQKB_LISTPojo record = data.selectOne(id);
+        if (record != null && "2".equals(record.getXQKB_CHECK_STATUS())) {
+            watch.stop();
+            return new ResultUtils<>(null, "该报告已归档，不能删除", false, 0, watch.getTime());
+        }
         Integer result = data.deleteOne(id);
         watch.stop();
         if (result > 0) {

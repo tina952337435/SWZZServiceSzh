@@ -144,6 +144,18 @@ public class DocxReplaceUtil {
      * @param caption     图片题注，如 "图1 台风路径预报图"
      */
     public static void replaceImage(XWPFDocument doc, String placeholder, String imagePath, String caption) {
+        // 默认限宽 480px × 330px（约 360pt × 247pt）
+        replaceImage(doc, placeholder, imagePath, caption, 480 * 9525, 330 * 9525);
+    }
+
+    /**
+     * 带尺寸上限的图片替换。
+     *
+     * @param maxWidthEMU  最大宽度（EMU）；1pt = 12700 EMU，1px(96dpi) = 9525 EMU
+     * @param maxHeightEMU 最大高度（EMU）
+     */
+    public static void replaceImage(XWPFDocument doc, String placeholder, String imagePath, String caption,
+            int maxWidthEMU, int maxHeightEMU) {
         if (imagePath == null || imagePath.isEmpty()) {
             return;
         }
@@ -156,7 +168,8 @@ public class DocxReplaceUtil {
 
         // 先在普通段落中查找
         for (XWPFParagraph paragraph : doc.getParagraphs()) {
-            if (replaceImageInParagraph(paragraph, fullPlaceholder, imagePath, caption)) {
+            if (replaceImageInParagraph(paragraph, fullPlaceholder, imagePath, caption,
+                    maxWidthEMU, maxHeightEMU)) {
                 return; // 替换成功后退出
             }
         }
@@ -166,7 +179,8 @@ public class DocxReplaceUtil {
             for (XWPFTableRow row : table.getRows()) {
                 for (XWPFTableCell cell : row.getTableCells()) {
                     for (XWPFParagraph paragraph : cell.getParagraphs()) {
-                        if (replaceImageInParagraph(paragraph, fullPlaceholder, imagePath, caption)) {
+                        if (replaceImageInParagraph(paragraph, fullPlaceholder, imagePath, caption,
+                                maxWidthEMU, maxHeightEMU)) {
                             return;
                         }
                     }
@@ -179,7 +193,7 @@ public class DocxReplaceUtil {
      * 在段落中替换图片占位符
      */
     private static boolean replaceImageInParagraph(XWPFParagraph paragraph, String placeholder,
-            String imagePath, String caption) {
+            String imagePath, String caption, int maxWidthEMU, int maxHeightEMU) {
         // 检查段落是否包含该占位符
         StringBuilder sb = new StringBuilder();
         for (XWPFRun run : paragraph.getRuns()) {
@@ -200,6 +214,9 @@ public class DocxReplaceUtil {
 
             // 设置段落居中对齐
             paragraph.setAlignment(ParagraphAlignment.CENTER);
+            // 图片段落若带「固定行高 / 首行缩进」，会把图片裁掉或挤偏（模板里图3-3/3-4 就是这种），清掉
+            paragraph.setSpacingBetween(1.0);
+            paragraph.setIndentationFirstLine(0);
 
             // 读取图片尺寸
             int imgWidth = 400;
@@ -218,8 +235,6 @@ public class DocxReplaceUtil {
             }
 
             // 按最大展示宽度等比缩放
-            int maxWidthEMU = 480 * 9525;
-            int maxHeightEMU = 330 * 9525;
             int heightEMU = (int) ((double) imgHeight / imgWidth * maxWidthEMU);
             if (heightEMU > maxHeightEMU) {
                 heightEMU = maxHeightEMU;
@@ -406,6 +421,68 @@ public class DocxReplaceUtil {
         }
     }
 
+    /**
+     * 把正文/表格/页眉页脚里所有 run 的西文字体（ascii/hAnsi/cs）统一改成指定字体，
+     * 中文字体（eastAsia）保持不动——这样数字、英文字母用新罗马（Times New Roman），
+     * 中文继续用模板里的宋体/仿宋。客户要求报表里的数字都要用 Times New Roman。
+     *
+     * <p>只改 ascii/hAnsi/cs、不碰 eastAsia 是关键：数字走西文字体槽，中文走 eastAsia 槽，
+     * 各归各的字体，互不影响。
+     */
+    public static void forceNumberFont(XWPFDocument doc, String asciiFont) {
+        for (XWPFParagraph p : doc.getParagraphs()) {
+            setRunAsciiFont(p, asciiFont);
+        }
+        for (XWPFTable table : doc.getTables()) {
+            for (XWPFTableRow row : table.getRows()) {
+                for (XWPFTableCell cell : row.getTableCells()) {
+                    for (XWPFParagraph p : cell.getParagraphs()) {
+                        setRunAsciiFont(p, asciiFont);
+                    }
+                }
+            }
+        }
+        // 页眉页脚的 run 可能包在 w:sdt 里，POI getParagraphs 取不到，走 XML 层（同 forceHeaderFooterFont）
+        for (XWPFHeader header : doc.getHeaderList()) {
+            setHdrFtrAsciiFont(header._getHdrFtr(), asciiFont);
+        }
+        for (XWPFFooter footer : doc.getFooterList()) {
+            setHdrFtrAsciiFont(footer._getHdrFtr(), asciiFont);
+        }
+    }
+
+    private static void setRunAsciiFont(XWPFParagraph p, String asciiFont) {
+        for (XWPFRun run : p.getRuns()) {
+            CTRPr rPr = run.getCTR().isSetRPr() ? run.getCTR().getRPr() : run.getCTR().addNewRPr();
+            CTFonts fonts = rPr.isSetRFonts() ? rPr.getRFonts() : rPr.addNewRFonts();
+            fonts.setAscii(asciiFont);
+            fonts.setHAnsi(asciiFont);
+            fonts.setCs(asciiFont);
+        }
+    }
+
+    /** 页眉页脚里只改西文字体（eastAsia 不动，页码数字走 ascii 槽变成新罗马） */
+    private static void setHdrFtrAsciiFont(CTHdrFtr hdr, String asciiFont) {
+        XmlCursor cursor = hdr.newCursor();
+        try {
+            cursor.selectPath("declare namespace w='" + W_NS + "' .//w:r");
+            while (cursor.toNextSelection()) {
+                XmlObject obj = cursor.getObject();
+                if (!(obj instanceof CTR)) {
+                    continue;
+                }
+                CTR ctr = (CTR) obj;
+                CTRPr rPr = ctr.isSetRPr() ? ctr.getRPr() : ctr.addNewRPr();
+                CTFonts fonts = rPr.isSetRFonts() ? rPr.getRFonts() : rPr.addNewRFonts();
+                fonts.setAscii(asciiFont);
+                fonts.setHAnsi(asciiFont);
+                fonts.setCs(asciiFont);
+            }
+        } finally {
+            cursor.dispose();
+        }
+    }
+
     private static void disableAsianAutoSpace(XWPFParagraph p) {
         CTPPr pPr = p.getCTP().getPPr();
         if (pPr == null) {
@@ -514,6 +591,119 @@ public class DocxReplaceUtil {
         }
         in.close();
         return bos.toByteArray();
+    }
+
+    /**
+     * 按正则把 docx 正文/表格/页眉页脚里的文字换掉（直接改文件）。
+     *
+     * <p><b>为什么不用 Aspose</b>：校核环节原来是 Aspose 打开 docx 用 {@code getRange().replace}
+     * 改「校核：XXX」，但 Aspose 是 15.8（2015 年），读不了 OnlyOffice 8.2 存过的 docx
+     * （抛 {@code FileCorruptedException}，见 {@link DsPdfConverter}）。改成在线编辑后，
+     * 待校核的文件一定被 DocumentServer 重写过，Aspose 这条路必然走不通，得用 POI。
+     *
+     * <p>OnlyOffice 常把一段文字拆成多个 run（{@code w:r}），占位符/正则会跨 run 断开，
+     * 所以先按段落把所有 run 的文字拼起来匹配，命中后再回写到各自的 run：
+     * 匹配区间内的文字整体换成 {@code replacement}，段落里其余文字和它们的格式原样保留。
+     * 从后往前替换，前面的下标不受影响。
+     *
+     * @param docxFile    要改的 docx
+     * @param pattern     要匹配的文字
+     * @param replacement 替换成的文字
+     * @return 替换掉的处数（0 表示文件里没有这段文字）
+     */
+    public static int replaceRegex(File docxFile, Pattern pattern, String replacement) throws IOException {
+        XWPFDocument doc;
+        try (FileInputStream in = new FileInputStream(docxFile)) {
+            doc = new XWPFDocument(in);
+        }
+        int count = 0;
+        try {
+            for (XWPFParagraph p : doc.getParagraphs()) {
+                count += replaceInParagraphByPattern(p, pattern, replacement);
+            }
+            for (XWPFTable table : doc.getTables()) {
+                for (XWPFTableRow row : table.getRows()) {
+                    for (XWPFTableCell cell : row.getTableCells()) {
+                        for (XWPFParagraph p : cell.getParagraphs()) {
+                            count += replaceInParagraphByPattern(p, pattern, replacement);
+                        }
+                    }
+                }
+            }
+            for (XWPFHeader header : doc.getHeaderList()) {
+                for (XWPFParagraph p : header.getParagraphs()) {
+                    count += replaceInParagraphByPattern(p, pattern, replacement);
+                }
+            }
+            for (XWPFFooter footer : doc.getFooterList()) {
+                for (XWPFParagraph p : footer.getParagraphs()) {
+                    count += replaceInParagraphByPattern(p, pattern, replacement);
+                }
+            }
+            if (count > 0) {
+                // 先写临时文件再替换：写一半失败不会把原稿弄坏
+                File tmp = new File(docxFile.getAbsolutePath() + ".tmp");
+                try (FileOutputStream out = new FileOutputStream(tmp)) {
+                    doc.write(out);
+                }
+                java.nio.file.Files.move(tmp.toPath(), docxFile.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            try {
+                doc.close();
+            } catch (Exception ignore) {
+            }
+        }
+        return count;
+    }
+
+    /** 段落级的正则替换，返回替换处数；跨 run 的匹配也能命中（见 {@link #replaceRegex}） */
+    private static int replaceInParagraphByPattern(XWPFParagraph paragraph, Pattern pattern, String replacement) {
+        List<XWPFRun> runs = paragraph.getRuns();
+        if (runs == null || runs.isEmpty()) {
+            return 0;
+        }
+        List<String> texts = new ArrayList<>();
+        StringBuilder sb = new StringBuilder();
+        for (XWPFRun run : runs) {
+            String t = run.getText(0);
+            t = t == null ? "" : t;
+            texts.add(t);
+            sb.append(t);
+        }
+
+        List<int[]> hits = new ArrayList<>();
+        Matcher m = pattern.matcher(sb);
+        while (m.find()) {
+            hits.add(new int[] { m.start(), m.end() });
+        }
+        if (hits.isEmpty()) {
+            return 0;
+        }
+
+        for (int k = hits.size() - 1; k >= 0; k--) {
+            int start = hits.get(k)[0];
+            int end = hits.get(k)[1];
+            boolean inserted = false;
+            int pos = 0;
+            for (int i = 0; i < runs.size(); i++) {
+                String t = texts.get(i);
+                int rs = pos;
+                int re = pos + t.length();
+                pos = re;
+                int from = Math.min(Math.max(start, rs), re) - rs;
+                int to = Math.min(Math.max(end, rs), re) - rs;
+                if (from >= to) {
+                    continue;   // 这一段（run）没被匹配区间覆盖
+                }
+                String nt = t.substring(0, from) + (inserted ? "" : replacement) + t.substring(to);
+                inserted = true;
+                runs.get(i).setText(nt, 0);
+                texts.set(i, nt);
+            }
+        }
+        return hits.size();
     }
 
     /**

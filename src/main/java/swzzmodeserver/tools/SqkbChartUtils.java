@@ -3,6 +3,7 @@ package swzzmodeserver.tools;
 import org.jfree.chart.ChartFactory;
 import org.jfree.chart.JFreeChart;
 import org.jfree.chart.StandardChartTheme;
+import org.jfree.chart.axis.AxisLocation;
 import org.jfree.chart.axis.CategoryAxis;
 import org.jfree.chart.axis.CategoryLabelPositions;
 import org.jfree.chart.axis.DateAxis;
@@ -14,19 +15,30 @@ import org.jfree.chart.annotations.CategoryLineAnnotation;
 import org.jfree.chart.annotations.XYTextAnnotation;
 import org.jfree.chart.labels.ItemLabelAnchor;
 import org.jfree.chart.labels.ItemLabelPosition;
+import org.jfree.chart.labels.PieSectionLabelGenerator;
 import org.jfree.chart.labels.StandardCategoryItemLabelGenerator;
 import org.jfree.chart.plot.CategoryPlot;
+import org.jfree.chart.plot.DatasetRenderingOrder;
 import org.jfree.chart.plot.PiePlot;
+import org.jfree.chart.plot.PiePlot3D;
 import org.jfree.chart.plot.PlotOrientation;
 import org.jfree.chart.plot.XYPlot;
 import org.jfree.chart.renderer.category.BarRenderer;
+import org.jfree.chart.renderer.category.GroupedStackedBarRenderer;
+import org.jfree.chart.renderer.category.LineAndShapeRenderer;
+import org.jfree.chart.renderer.category.StackedBarRenderer;
 import org.jfree.chart.renderer.category.StandardBarPainter;
+import org.jfree.data.KeyToGroupMap;
 import org.jfree.chart.renderer.xy.XYLineAndShapeRenderer;
 import org.jfree.chart.title.TextTitle;
+import org.jfree.chart.ui.HorizontalAlignment;
+import org.jfree.chart.ui.RectangleEdge;
 import org.jfree.chart.ui.TextAnchor;
 import org.jfree.data.category.CategoryDataset;
 import org.jfree.data.category.DefaultCategoryDataset;
 import org.jfree.data.general.DefaultPieDataset;
+import org.jfree.data.general.PieDataset;
+import org.jfree.data.time.Day;
 import org.jfree.data.time.Millisecond;
 import org.jfree.data.time.TimeSeries;
 import org.jfree.data.time.TimeSeriesCollection;
@@ -35,7 +47,10 @@ import javax.imageio.ImageIO;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics2D;
 import java.awt.Paint;
+import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.text.DecimalFormat;
@@ -1108,6 +1123,772 @@ public class SqkbChartUtils {
             String fileName = "daily_rain_bar_" + System.currentTimeMillis() + ".png";
             File file = new File(saveDir, fileName);
             if (!file.getParentFile().exists()) file.getParentFile().mkdirs();
+            ImageIO.write(image, "png", file);
+            return file.getAbsolutePath();
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    // ===================== 年报专用图 =====================
+
+    /**
+     * 年报 图1-3：逐月降水量与多年同期对比（1~12 月），并在图下带数据表。
+     *
+     * <p>三个系列：当年降水量（蓝）、常年降水量（红）、距平（%，绿，可为负）。
+     * 月份标签放在图下数据表表头，图内 X 轴不显示刻度文字。
+     *
+     * @param currentMap   月份标签（"1月".."12月"）→ 当年月降水量
+     * @param changNianMap 月份标签 → 常年月降水量
+     * @param yearLabel    当年系列名（如 "2026年"）
+     */
+    public static String generateAnnualRainCompareChart(Map<String, Double> currentMap,
+            Map<String, Double> changNianMap, String yearLabel, String saveDir) {
+        try {
+            StandardChartTheme theme = new StandardChartTheme("CN");
+            theme.setExtraLargeFont(new Font("宋体", Font.BOLD, 16));
+            theme.setLargeFont(new Font("宋体", Font.BOLD, 13));
+            theme.setRegularFont(new Font("宋体", Font.PLAIN, 13));
+            ChartFactory.setChartTheme(theme);
+
+            String[] cats = new String[12];
+            for (int i = 0; i < 12; i++) {
+                cats[i] = (i + 1) + "月";
+            }
+            Color curColor = new Color(0x44, 0x72, 0xC4);
+            Color cnColor = new Color(0xC0, 0x00, 0x00);
+            Color devColor = new Color(0x70, 0xAD, 0x47);
+
+            DefaultCategoryDataset dataset = new DefaultCategoryDataset();
+            Double[] curVals = new Double[12];
+            Double[] cnVals = new Double[12];
+            Double[] devVals = new Double[12];
+            for (int i = 0; i < 12; i++) {
+                String c = cats[i];
+                Double cur = currentMap == null ? null : currentMap.get(c);
+                Double cn = changNianMap == null ? null : changNianMap.get(c);
+                curVals[i] = cur;
+                cnVals[i] = cn;
+                devVals[i] = (cur == null || cn == null || cn == 0) ? null : (cur - cn) / cn * 100;
+                dataset.addValue(cur == null ? 0 : cur, yearLabel, c);
+                dataset.addValue(cn == null ? 0 : cn, "常年降水量", c);
+                dataset.addValue(devVals[i] == null ? 0 : devVals[i], "距平(%)", c);
+            }
+            JFreeChart chart = ChartFactory.createBarChart(
+                    "", "", "降水量(mm)", dataset, PlotOrientation.VERTICAL, false, false, false);
+            CategoryPlot plot = chart.getCategoryPlot();
+            chart.setBackgroundPaint(Color.WHITE);
+            plot.setBackgroundPaint(Color.WHITE);
+            plot.setOutlineVisible(false);
+            plot.setRangeGridlinesVisible(true);
+            plot.setRangeGridlinePaint(new Color(192, 192, 192));
+            plot.setDomainGridlinesVisible(false);
+
+            BarRenderer renderer = (BarRenderer) plot.getRenderer();
+            renderer.setSeriesPaint(0, curColor);
+            renderer.setSeriesPaint(1, cnColor);
+            renderer.setSeriesPaint(2, devColor);
+            renderer.setDrawBarOutline(false);
+            renderer.setShadowVisible(false);
+            renderer.setBarPainter(new StandardBarPainter());
+            renderer.setMaximumBarWidth(0.06);
+
+            NumberAxis rangeAxis = (NumberAxis) plot.getRangeAxis();
+            rangeAxis.setTickLabelFont(new Font("宋体", Font.PLAIN, 14));
+            rangeAxis.setLabelFont(new Font("宋体", Font.PLAIN, 14));
+            rangeAxis.setNumberFormatOverride(new java.text.DecimalFormat("0"));
+            rangeAxis.setAutoRangeIncludesZero(true);
+
+            CategoryAxis domainAxis = plot.getDomainAxis();
+            domainAxis.setTickLabelsVisible(false);
+            domainAxis.setTickMarksVisible(false);
+            domainAxis.setAxisLinePaint(Color.BLACK);
+
+            // 图 + 图下数据表合成一张 PNG
+            int chartW = 1000;
+            int chartH = 400;
+            int rowH = 30;
+            int rows = 4; // 表头 + 3 个系列
+            int tableH = rowH * rows + 8;
+            BufferedImage chartImg = chart.createBufferedImage(chartW, chartH);
+            BufferedImage out = new BufferedImage(chartW, chartH + tableH, BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = out.createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, chartW, chartH + tableH);
+            g.drawImage(chartImg, 0, 0, null);
+            drawCategoryTable(g, 0, chartH, chartW, cats,
+                    new String[] { yearLabel + "年降水量", "常年降水量", "距平(%)" },
+                    new Color[] { curColor, cnColor, devColor },
+                    new Double[][] { curVals, cnVals, devVals });
+            g.dispose();
+
+            String fileName = "annual_rain_compare_" + System.currentTimeMillis() + ".png";
+            File file = new File(saveDir, fileName);
+            if (!file.getParentFile().exists()) file.getParentFile().mkdirs();
+            ImageIO.write(out, "png", file);
+            return file.getAbsolutePath();
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    /**
+     * 年报 图1-2：各级降水量笼罩面积占比（3D 饼图）。
+     *
+     * @param bandCounts 区间标签（如 "1400mm-1600mm"）→ 站点数；饼图按总数换算百分比
+     */
+    public static String generateCoveragePieChart(Map<String, Double> bandCounts, String saveDir) {
+        try {
+            if (bandCounts == null || bandCounts.isEmpty()) {
+                return null;
+            }
+            StandardChartTheme theme = new StandardChartTheme("CN");
+            theme.setExtraLargeFont(new Font("宋体", Font.BOLD, 16));
+            theme.setLargeFont(new Font("宋体", Font.BOLD, 14));
+            theme.setRegularFont(new Font("宋体", Font.PLAIN, 14));
+            ChartFactory.setChartTheme(theme);
+
+            DefaultPieDataset dataset = new DefaultPieDataset();
+            for (Map.Entry<String, Double> e : bandCounts.entrySet()) {
+                dataset.setValue(e.getKey(), e.getValue());
+            }
+            JFreeChart chart = ChartFactory.createPieChart3D("", dataset, true, false, false);
+            chart.setBackgroundPaint(Color.WHITE);
+            PiePlot3D plot = (PiePlot3D) chart.getPlot();
+            plot.setBackgroundPaint(Color.WHITE);
+            plot.setOutlineVisible(false);
+            plot.setDepthFactor(0.30);
+            plot.setCircular(true);
+            plot.setLabelFont(new Font("宋体", Font.BOLD, 15));
+            plot.setLabelBackgroundPaint(null);
+            plot.setLabelOutlinePaint(null);
+            plot.setLabelShadowPaint(null);
+            plot.setLabelGenerator(new PieSectionLabelGenerator() {
+                public String generateSectionLabel(PieDataset ds, Comparable key) {
+                    double total = 0;
+                    for (Object k : ds.getKeys()) {
+                        Number v = ds.getValue((Comparable) k);
+                        if (v != null) {
+                            total += v.doubleValue();
+                        }
+                    }
+                    Number v = ds.getValue(key);
+                    if (v == null || total <= 0) {
+                        return "";
+                    }
+                    return String.format("%.1f%%", v.doubleValue() / total * 100);
+                }
+
+                public java.text.AttributedString generateAttributedSectionLabel(PieDataset ds, Comparable key) {
+                    return null;
+                }
+            });
+            for (Map.Entry<String, Double> e : bandCounts.entrySet()) {
+                plot.setSectionPaint(e.getKey(), bandColor(e.getKey()));
+            }
+            if (chart.getLegend() != null) {
+                chart.getLegend().setPosition(RectangleEdge.BOTTOM);
+                chart.getLegend().setItemFont(new Font("宋体", Font.PLAIN, 13));
+            }
+            BufferedImage image = chart.createBufferedImage(900, 520);
+            String fileName = "annual_coverage_pie_" + System.currentTimeMillis() + ".png";
+            File file = new File(saveDir, fileName);
+            if (!file.getParentFile().exists()) {
+                file.getParentFile().mkdirs();
+            }
+            ImageIO.write(image, "png", file);
+            return file.getAbsolutePath();
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    /** 各级雨量区间的饼图配色（与客户样例一致） */
+    private static Color bandColor(String label) {
+        if (label == null) {
+            return new Color(0x99, 0x99, 0x99);
+        }
+        if (label.contains("1600mm以上")) {
+            return new Color(0x80, 0x01, 0x40);
+        }
+        if (label.contains("1400mm-1600mm")) {
+            return new Color(0xFF, 0x00, 0xFF);
+        }
+        if (label.contains("1200mm-1400mm")) {
+            return new Color(0x44, 0x72, 0xC4);
+        }
+        if (label.contains("1000mm-1200mm")) {
+            return new Color(0x00, 0xFF, 0xFF);
+        }
+        if (label.contains("800mm-1000mm")) {
+            return new Color(0x00, 0xA6, 0x00);
+        }
+        if (label.contains("600mm-800mm")) {
+            return new Color(0x62, 0xFF, 0x62);
+        }
+        return new Color(0xA6, 0xA6, 0xA6);
+    }
+
+    /** 在图下方画「月份表头 + 各系列数值」的数据表 */
+    private static void drawCategoryTable(Graphics2D g, int x0, int y0, int width,
+            String[] cats, String[] rowNames, Color[] rowColors, Double[][] values) {
+        int firstW = 130;
+        int colW = (width - firstW) / cats.length;
+        int rowH = 30;
+        int rows = rowNames.length + 1;
+        g.setFont(new Font("宋体", Font.PLAIN, 14));
+
+        g.setColor(Color.WHITE);
+        g.fillRect(x0, y0, width, rowH * rows);
+
+        // 表头
+        g.setColor(new Color(0xF2, 0xF2, 0xF2));
+        g.fillRect(x0, y0, width, rowH);
+        g.setColor(Color.BLACK);
+        drawCentered(g, "时间", x0, y0, firstW, rowH);
+        for (int i = 0; i < cats.length; i++) {
+            drawCentered(g, cats[i], x0 + firstW + i * colW, y0, colW, rowH);
+        }
+
+        // 数据行
+        for (int r = 0; r < rowNames.length; r++) {
+            int ry = y0 + rowH * (r + 1);
+            g.setColor(rowColors[r]);
+            g.fillRect(x0, ry, firstW, rowH);
+            g.setColor(Color.WHITE);
+            drawCentered(g, rowNames[r], x0, ry, firstW, rowH);
+            g.setColor(Color.BLACK);
+            for (int i = 0; i < cats.length; i++) {
+                Double v = values[r][i];
+                String txt;
+                if (v == null) {
+                    txt = "-";
+                } else if (r == rowNames.length - 1) {
+                    txt = String.format("%.0f", v);
+                } else {
+                    txt = String.format("%.1f", v);
+                }
+                drawCentered(g, txt, x0 + firstW + i * colW, ry, colW, rowH);
+            }
+        }
+
+        // 网格
+        g.setColor(new Color(0xD9, 0xD9, 0xD9));
+        for (int r = 0; r <= rows; r++) {
+            g.drawLine(x0, y0 + r * rowH, x0 + width, y0 + r * rowH);
+        }
+        for (int c = 0; c <= cats.length + 1; c++) {
+            int x = (c == 0) ? x0 : x0 + firstW + (c - 1) * colW;
+            g.drawLine(x, y0, x, y0 + rowH * rows);
+        }
+        g.setColor(Color.GRAY);
+        g.drawRect(x0, y0, width, rowH * rows);
+    }
+
+    private static void drawCentered(Graphics2D g, String text, int x, int y, int w, int h) {
+        FontMetrics fm = g.getFontMetrics();
+        int tx = x + (w - fm.stringWidth(text)) / 2;
+        int ty = y + (h - fm.getHeight()) / 2 + fm.getAscent();
+        g.drawString(text, tx, ty);
+    }
+
+    /**
+     * 年报 图3-1 / 图3-3：平均流量分组柱状图（4 个时段 × 各站）。
+     *
+     * @param stationPeriodMap 站名 → （"全年"/"汛前"/"汛期"/"汛后" → 平均流量）
+     * @param title            图内标题（如 "2026年平均流量对比图"）
+     */
+    public static String generatePeriodFlowBarChart(Map<String, Map<String, Double>> stationPeriodMap,
+            String title, String saveDir) {
+        try {
+            if (stationPeriodMap == null || stationPeriodMap.isEmpty()) {
+                return null;
+            }
+            StandardChartTheme theme = new StandardChartTheme("CN");
+            theme.setExtraLargeFont(new Font("宋体", Font.BOLD, 16));
+            theme.setLargeFont(new Font("宋体", Font.BOLD, 13));
+            theme.setRegularFont(new Font("宋体", Font.PLAIN, 13));
+            ChartFactory.setChartTheme(theme);
+
+            String[] cats = { "全年", "汛前", "汛期", "汛后" };
+            DefaultCategoryDataset dataset = new DefaultCategoryDataset();
+            for (Map.Entry<String, Map<String, Double>> e : stationPeriodMap.entrySet()) {
+                for (String c : cats) {
+                    dataset.addValue(valOrZero(e.getValue(), c), e.getKey(), c);
+                }
+            }
+            JFreeChart chart = ChartFactory.createBarChart(
+                    title == null ? "" : title, "", "流量(m³/s)", dataset,
+                    PlotOrientation.VERTICAL, true, false, false);
+            if (chart.getTitle() != null) {
+                chart.getTitle().setFont(new Font("宋体", Font.BOLD, 22));
+            }
+            CategoryPlot plot = chart.getCategoryPlot();
+            chart.setBackgroundPaint(Color.WHITE);
+            plot.setBackgroundPaint(Color.WHITE);
+            plot.setOutlinePaint(new Color(0xBF, 0xBF, 0xBF));
+            plot.setRangeGridlinesVisible(true);
+            plot.setRangeGridlinePaint(new Color(0xD9, 0xD9, 0xD9));
+            plot.setDomainGridlinesVisible(false);
+
+            // 与客户样例一致的 5 站配色：蓝 / 红 / 绿 / 紫 / 青
+            Color[] colors = {
+                    new Color(0x44, 0x72, 0xC4),
+                    new Color(0xC0, 0x00, 0x00),
+                    new Color(0x70, 0xAD, 0x47),
+                    new Color(0x70, 0x30, 0xA0),
+                    new Color(0x00, 0xB0, 0xF0)
+            };
+            BarRenderer renderer = (BarRenderer) plot.getRenderer();
+            for (int i = 0; i < dataset.getRowCount(); i++) {
+                renderer.setSeriesPaint(i, colors[i % colors.length]);
+            }
+            renderer.setDrawBarOutline(false);
+            renderer.setShadowVisible(false);
+            renderer.setBarPainter(new StandardBarPainter());
+            renderer.setMaximumBarWidth(0.14);
+            renderer.setItemMargin(0.12);
+
+            NumberAxis rangeAxis = (NumberAxis) plot.getRangeAxis();
+            rangeAxis.setLowerBound(0);
+            rangeAxis.setTickLabelFont(new Font("宋体", Font.PLAIN, 16));
+            rangeAxis.setNumberFormatOverride(new java.text.DecimalFormat("0"));
+            plot.getDomainAxis().setTickLabelFont(new Font("宋体", Font.PLAIN, 16));
+            if (chart.getLegend() != null) {
+                chart.getLegend().setPosition(RectangleEdge.BOTTOM);
+                chart.getLegend().setItemFont(new Font("宋体", Font.PLAIN, 15));
+            }
+
+            BufferedImage image = chart.createBufferedImage(1000, 480);
+            String fileName = "annual_flow_compare_" + System.currentTimeMillis() + ".png";
+            File file = new File(saveDir, fileName);
+            if (!file.getParentFile().exists()) file.getParentFile().mkdirs();
+            ImageIO.write(image, "png", file);
+            return file.getAbsolutePath();
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    /**
+     * 年报 图3-2 / 图3-4：单站逐月平均流量柱状图。
+     *
+     * @param monthFlow 月份标签（"1月".."12月"）→ 平均流量
+     */
+    public static String generateMonthlyFlowBarChart(Map<String, Double> monthFlow, String stationName,
+            String saveDir) {
+        try {
+            if (monthFlow == null || monthFlow.isEmpty()) {
+                return null;
+            }
+            StandardChartTheme theme = new StandardChartTheme("CN");
+            theme.setExtraLargeFont(new Font("宋体", Font.BOLD, 16));
+            theme.setLargeFont(new Font("宋体", Font.BOLD, 13));
+            theme.setRegularFont(new Font("宋体", Font.PLAIN, 13));
+            ChartFactory.setChartTheme(theme);
+
+            DefaultCategoryDataset dataset = new DefaultCategoryDataset();
+            for (int i = 1; i <= 12; i++) {
+                dataset.addValue(valOrZero(monthFlow, i + "月"), stationName, i + "月");
+            }
+            JFreeChart chart = ChartFactory.createBarChart(
+                    "", "", "流量(m³/s)", dataset, PlotOrientation.VERTICAL, false, false, false);
+            CategoryPlot plot = chart.getCategoryPlot();
+            chart.setBackgroundPaint(Color.WHITE);
+            plot.setBackgroundPaint(Color.WHITE);
+            plot.setOutlineVisible(false);
+            plot.setRangeGridlinesVisible(true);
+            plot.setRangeGridlinePaint(new Color(192, 192, 192));
+
+            BarRenderer renderer = (BarRenderer) plot.getRenderer();
+            renderer.setSeriesPaint(0, new Color(0x44, 0x72, 0xC4));
+            renderer.setDrawBarOutline(false);
+            renderer.setShadowVisible(false);
+            renderer.setBarPainter(new StandardBarPainter());
+            renderer.setDefaultItemLabelsVisible(true);
+            renderer.setDefaultItemLabelGenerator(
+                    new StandardCategoryItemLabelGenerator("{2}", new DecimalFormat("0")));
+            renderer.setDefaultItemLabelFont(new Font("宋体", Font.PLAIN, 12));
+            renderer.setDefaultPositiveItemLabelPosition(
+                    new ItemLabelPosition(ItemLabelAnchor.OUTSIDE12, TextAnchor.BOTTOM_CENTER));
+            renderer.setMaximumBarWidth(0.18);
+
+            NumberAxis rangeAxis = (NumberAxis) plot.getRangeAxis();
+            rangeAxis.setLowerBound(0);
+            rangeAxis.setTickLabelFont(new Font("宋体", Font.PLAIN, 14));
+            rangeAxis.setNumberFormatOverride(new java.text.DecimalFormat("0"));
+            plot.getDomainAxis().setTickLabelFont(new Font("宋体", Font.PLAIN, 14));
+
+            BufferedImage image = chart.createBufferedImage(1000, 500);
+            String fileName = "annual_month_flow_" + System.currentTimeMillis() + ".png";
+            File file = new File(saveDir, fileName);
+            if (!file.getParentFile().exists()) file.getParentFile().mkdirs();
+            ImageIO.write(image, "png", file);
+            return file.getAbsolutePath();
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    /**
+     * 年报 图2-1 / 2-2 / 2-3：代表站全年逐日最高潮位过程线 + 警戒潮位水平虚线。
+     *
+     * <p>图例在顶部、横向排列（站1潮位、站1警戒潮位、站2潮位、站2警戒潮位…），
+     * 与客户样例一致；X 轴刻度为「M-d」，轴标题「时间(月-日)」。
+     *
+     * @param stationDayMax 站名 → （"yyyy-MM-dd" → 当日最高潮位）
+     * @param stationWarn   站名 → 警戒潮位（可空）
+     */
+    public static String generateAnnualTideProcessChart(Map<String, Map<String, Double>> stationDayMax,
+            Map<String, Double> stationWarn, String saveDir) {
+        try {
+            if (stationDayMax == null || stationDayMax.isEmpty()) {
+                return null;
+            }
+            StandardChartTheme theme = new StandardChartTheme("CN");
+            theme.setExtraLargeFont(new Font("宋体", Font.BOLD, 16));
+            theme.setLargeFont(new Font("宋体", Font.BOLD, 13));
+            theme.setRegularFont(new Font("宋体", Font.PLAIN, 13));
+            ChartFactory.setChartTheme(theme);
+
+            Color[] solid = {
+                    new Color(0x44, 0x72, 0xC4), // 蓝（Excel 默认）
+                    new Color(0xED, 0x7D, 0x31), // 橙
+                    new Color(0x70, 0x30, 0xA0), // 紫
+                    new Color(0x70, 0xAD, 0x47), // 绿
+                    new Color(0xC0, 0x00, 0x00)  // 红
+            };
+            TimeSeriesCollection dataset = new TimeSeriesCollection();
+            List<Boolean> warnFlags = new ArrayList<>();
+            List<Color> seriesColors = new ArrayList<>();
+            SimpleDateFormat dayFmt = new SimpleDateFormat("yyyy-MM-dd");
+            int idx = 0;
+            for (Map.Entry<String, Map<String, Double>> e : stationDayMax.entrySet()) {
+                String name = e.getKey();
+                Color color = solid[idx % solid.length];
+                TimeSeries tide = new TimeSeries(name + "潮位");
+                String firstDay = null;
+                for (Map.Entry<String, Double> d : e.getValue().entrySet()) {
+                    if (d.getValue() == null || d.getKey() == null) {
+                        continue;
+                    }
+                    if (firstDay == null || d.getKey().compareTo(firstDay) < 0) {
+                        firstDay = d.getKey();
+                    }
+                    try {
+                        tide.addOrUpdate(new Day(dayFmt.parse(d.getKey())), d.getValue());
+                    } catch (Exception ignore) {
+                    }
+                }
+                if (tide.getItemCount() > 0) {
+                    dataset.addSeries(tide);
+                    warnFlags.add(false);
+                    seriesColors.add(color);
+                }
+                // 警戒潮位：整年水平虚线
+                Double wrz = stationWarn == null ? null : stationWarn.get(name);
+                if (wrz != null && firstDay != null && firstDay.length() >= 4) {
+                    try {
+                        String year = firstDay.substring(0, 4);
+                        TimeSeries warn = new TimeSeries(name + "警戒潮位");
+                        warn.add(new Day(dayFmt.parse(year + "-01-01")), wrz);
+                        warn.add(new Day(dayFmt.parse(year + "-12-31")), wrz);
+                        dataset.addSeries(warn);
+                        warnFlags.add(true);
+                        seriesColors.add(color);
+                    } catch (Exception ignore) {
+                    }
+                }
+                idx++;
+            }
+            if (dataset.getSeriesCount() == 0) {
+                return null;
+            }
+
+            JFreeChart chart = ChartFactory.createTimeSeriesChart(
+                    "", "", "水位(m)", dataset, true, false, false);
+            chart.setBackgroundPaint(Color.WHITE);
+            XYPlot plot = chart.getXYPlot();
+            plot.setBackgroundPaint(Color.WHITE);
+            plot.setDomainGridlinesVisible(false);
+            plot.setRangeGridlinesVisible(true);
+            plot.setRangeGridlinePaint(new Color(0xD9, 0xD9, 0xD9));
+            plot.setOutlinePaint(new Color(0x80, 0x80, 0x80));
+
+            XYLineAndShapeRenderer renderer = (XYLineAndShapeRenderer) plot.getRenderer();
+            for (int i = 0; i < dataset.getSeriesCount(); i++) {
+                renderer.setSeriesPaint(i, seriesColors.get(i));
+                renderer.setSeriesShapesVisible(i, false);
+                if (warnFlags.get(i)) {
+                    renderer.setSeriesStroke(i, new BasicStroke(2.2f, BasicStroke.CAP_BUTT,
+                            BasicStroke.JOIN_ROUND, 10.0f, new float[] { 4.0f, 3.0f }, 0.0f));
+                } else {
+                    renderer.setSeriesStroke(i, new BasicStroke(1.8f));
+                }
+            }
+
+            DateAxis xAxis = (DateAxis) plot.getDomainAxis();
+            xAxis.setDateFormatOverride(new SimpleDateFormat("M-d"));
+            xAxis.setTickUnit(new DateTickUnit(DateTickUnitType.MONTH, 1, new SimpleDateFormat("M-d")));
+            xAxis.setLabel("时间(月-日)");
+            xAxis.setTickLabelFont(new Font("宋体", Font.PLAIN, 18));
+            xAxis.setLabelFont(new Font("宋体", Font.PLAIN, 18));
+
+            NumberAxis yAxis = (NumberAxis) plot.getRangeAxis();
+            yAxis.setLabel("水位(m)");
+            yAxis.setTickUnit(new NumberTickUnit(0.5));
+            yAxis.setTickLabelFont(new Font("宋体", Font.PLAIN, 18));
+            yAxis.setLabelFont(new Font("宋体", Font.PLAIN, 18));
+            yAxis.setNumberFormatOverride(new java.text.DecimalFormat("0.00"));
+
+            if (chart.getLegend() != null) {
+                chart.getLegend().setPosition(RectangleEdge.TOP);
+                chart.getLegend().setItemFont(new Font("宋体", Font.PLAIN, 16));
+            }
+
+            BufferedImage image = chart.createBufferedImage(1000, 410);
+            String fileName = "annual_tide_process_" + System.currentTimeMillis() + ".png";
+            File file = new File(saveDir, fileName);
+            if (!file.getParentFile().exists()) file.getParentFile().mkdirs();
+            ImageIO.write(image, "png", file);
+            return file.getAbsolutePath();
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    /**
+     * 年报 图3-2 / 图3-4：单站逐月平均流量柱状图 + 距平常年 / 距平上年 折线（双轴）。
+     *
+     * <p>与客户样例一致：蓝柱=当年月平均流量（左轴），红线=距平常年、绿线=距平上年（右轴 %），
+     * 横轴 1~12 月 + 全年。
+     *
+     * @param curMonth      月份标签（"1月".."12月"/"全年"）→ 当年平均流量
+     * @param cnMonth       月份标签 → 常年平均流量
+     * @param lastYearMonth 月份标签 → 上年平均流量
+     * @param yearLabel     当年标签（如 "2026"）
+     * @param lastYearLabel 上年标签（如 "2025"）
+     */
+    public static String generateMonthlyFlowComboChart(Map<String, Double> curMonth,
+            Map<String, Double> cnMonth, Map<String, Double> lastYearMonth,
+            String yearLabel, String lastYearLabel, String saveDir) {
+        try {
+            if (curMonth == null || curMonth.isEmpty()) {
+                return null;
+            }
+            StandardChartTheme theme = new StandardChartTheme("CN");
+            theme.setExtraLargeFont(new Font("宋体", Font.BOLD, 16));
+            theme.setLargeFont(new Font("宋体", Font.BOLD, 13));
+            theme.setRegularFont(new Font("宋体", Font.PLAIN, 13));
+            ChartFactory.setChartTheme(theme);
+
+            String[] cats = new String[13];
+            for (int i = 0; i < 12; i++) {
+                cats[i] = (i + 1) + "月";
+            }
+            cats[12] = "全年";
+
+            String barName = yearLabel + "年平均流量";
+            DefaultCategoryDataset bar = new DefaultCategoryDataset();
+            DefaultCategoryDataset line = new DefaultCategoryDataset();
+            for (String c : cats) {
+                Double cur = curMonth.get(c);
+                Double cn = cnMonth == null ? null : cnMonth.get(c);
+                Double ly = lastYearMonth == null ? null : lastYearMonth.get(c);
+                bar.addValue(cur == null ? 0 : cur, barName, c);
+                line.addValue((cur == null || cn == null || cn == 0) ? 0 : (cur - cn) / cn * 100,
+                        "距平常年", c);
+                line.addValue((cur == null || ly == null || ly == 0) ? 0 : (cur - ly) / ly * 100,
+                        "距平" + lastYearLabel, c);
+            }
+
+            JFreeChart chart = ChartFactory.createBarChart(
+                    "", "", "平均流量(m³/s)", bar, PlotOrientation.VERTICAL, true, false, false);
+            CategoryPlot plot = chart.getCategoryPlot();
+            chart.setBackgroundPaint(Color.WHITE);
+            plot.setBackgroundPaint(Color.WHITE);
+            plot.setOutlinePaint(new Color(0xBF, 0xBF, 0xBF));
+            plot.setRangeGridlinesVisible(true);
+            plot.setRangeGridlinePaint(new Color(0xD9, 0xD9, 0xD9));
+            plot.setDomainGridlinesVisible(false);
+
+            BarRenderer br = (BarRenderer) plot.getRenderer();
+            br.setSeriesPaint(0, new Color(0x44, 0x72, 0xC4));
+            br.setDrawBarOutline(false);
+            br.setShadowVisible(false);
+            br.setBarPainter(new StandardBarPainter());
+            br.setMaximumBarWidth(0.10);
+
+            NumberAxis left = (NumberAxis) plot.getRangeAxis();
+            left.setLowerBound(0);
+            left.setTickLabelFont(new Font("宋体", Font.PLAIN, 14));
+            left.setNumberFormatOverride(new java.text.DecimalFormat("0"));
+
+            plot.setDataset(1, line);
+            plot.mapDatasetToRangeAxis(1, 1);
+            LineAndShapeRenderer lr = new LineAndShapeRenderer(true, false);
+            lr.setSeriesPaint(0, new Color(0xC0, 0x00, 0x00));
+            lr.setSeriesPaint(1, new Color(0x70, 0xAD, 0x47));
+            lr.setSeriesStroke(0, new BasicStroke(2.2f));
+            lr.setSeriesStroke(1, new BasicStroke(2.2f));
+            lr.setSeriesShapesVisible(0, false);
+            lr.setSeriesShapesVisible(1, false);
+            plot.setRenderer(1, lr);
+
+            // 右轴范围：数据在 ±100% 内时保持 -100~100（与模板一致），超出则自适应
+            double minDev = 0, maxDev = 0;
+            for (int r = 0; r < line.getRowCount(); r++) {
+                for (int c = 0; c < line.getColumnCount(); c++) {
+                    Number n = line.getValue(r, c);
+                    if (n != null) {
+                        minDev = Math.min(minDev, n.doubleValue());
+                        maxDev = Math.max(maxDev, n.doubleValue());
+                    }
+                }
+            }
+            double lo = Math.min(-100.0, Math.floor(minDev / 20.0) * 20.0);
+            double hi = Math.max(100.0, Math.ceil(maxDev / 20.0) * 20.0);
+            NumberAxis right = new NumberAxis("距平(%)");
+            right.setRange(lo, hi);
+            right.setTickUnit(new NumberTickUnit((hi - lo) / 10.0));
+            right.setTickLabelFont(new Font("宋体", Font.PLAIN, 14));
+            right.setNumberFormatOverride(new java.text.DecimalFormat("0.0'%'"));
+            plot.setRangeAxis(1, right);
+            plot.setRangeAxisLocation(1, AxisLocation.BOTTOM_OR_RIGHT);
+            plot.setDatasetRenderingOrder(DatasetRenderingOrder.FORWARD);
+
+            plot.getDomainAxis().setTickLabelFont(new Font("宋体", Font.PLAIN, 14));
+            if (chart.getLegend() != null) {
+                chart.getLegend().setPosition(RectangleEdge.BOTTOM);
+                chart.getLegend().setItemFont(new Font("宋体", Font.PLAIN, 15));
+            }
+
+            BufferedImage image = chart.createBufferedImage(1000, 480);
+            String fileName = "annual_month_flow_combo_" + System.currentTimeMillis() + ".png";
+            File file = new File(saveDir, fileName);
+            if (!file.getParentFile().exists()) {
+                file.getParentFile().mkdirs();
+            }
+            ImageIO.write(image, "png", file);
+            return file.getAbsolutePath();
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    /**
+     * 年报 图3-3：三条支流堆叠柱 + 松浦大桥独立柱，按 4 个时段分组。
+     *
+     * @param branchPeriodMap 支流（堆叠顺序：泖港、夏字圩、三角渡）→（时段 → 流量）
+     * @param songPeriodMap   松浦大桥 →（时段 → 流量）
+     * @param title           图内标题（如 "2026年黄浦江上游干支流流量对比图"）
+     */
+    public static String generateFlowStackedChart(Map<String, Map<String, Double>> branchPeriodMap,
+            Map<String, Double> songPeriodMap, String title, String saveDir) {
+        try {
+            if (branchPeriodMap == null || branchPeriodMap.isEmpty()) {
+                return null;
+            }
+            StandardChartTheme theme = new StandardChartTheme("CN");
+            theme.setExtraLargeFont(new Font("宋体", Font.BOLD, 16));
+            theme.setLargeFont(new Font("宋体", Font.BOLD, 13));
+            theme.setRegularFont(new Font("宋体", Font.PLAIN, 13));
+            ChartFactory.setChartTheme(theme);
+
+            String[] cats = { "全年", "汛前", "汛期", "汛后" };
+            DefaultCategoryDataset dataset = new DefaultCategoryDataset();
+            for (Map.Entry<String, Map<String, Double>> e : branchPeriodMap.entrySet()) {
+                for (String c : cats) {
+                    dataset.addValue(valOrZero(e.getValue(), c), e.getKey(), c);
+                }
+            }
+            for (String c : cats) {
+                dataset.addValue(valOrZero(songPeriodMap, c), "松浦大桥", c);
+            }
+
+            JFreeChart chart = ChartFactory.createBarChart(
+                    title == null ? "" : title, "", "流量(m³/s)", dataset,
+                    PlotOrientation.VERTICAL, true, false, false);
+            if (chart.getTitle() != null) {
+                chart.getTitle().setFont(new Font("宋体", Font.BOLD, 22));
+            }
+            CategoryPlot plot = chart.getCategoryPlot();
+            chart.setBackgroundPaint(Color.WHITE);
+            plot.setBackgroundPaint(Color.WHITE);
+            plot.setOutlinePaint(new Color(0xBF, 0xBF, 0xBF));
+            plot.setRangeGridlinesVisible(true);
+            plot.setRangeGridlinePaint(new Color(0xD9, 0xD9, 0xD9));
+            plot.setDomainGridlinesVisible(false);
+
+            // 三条支流堆叠成一组，松浦大桥单独一组，两组并排
+            GroupedStackedBarRenderer renderer = new GroupedStackedBarRenderer();
+            KeyToGroupMap groupMap = new KeyToGroupMap("支流");
+            groupMap.mapKeyToGroup("泖港（近似）", "支流");
+            groupMap.mapKeyToGroup("三角渡", "支流");
+            groupMap.mapKeyToGroup("夏字圩", "支流");
+            groupMap.mapKeyToGroup("松浦大桥", "干流");
+            renderer.setSeriesToGroupMap(groupMap);
+            Color[] colors = {
+                    new Color(0x70, 0xAD, 0x47), // 泖港 绿
+                    new Color(0xED, 0x7D, 0x31), // 夏字圩 橙
+                    new Color(0xFF, 0xC0, 0x00), // 三角渡 黄
+                    new Color(0x44, 0x72, 0xC4)  // 松浦大桥 蓝
+            };
+            for (int i = 0; i < dataset.getRowCount(); i++) {
+                renderer.setSeriesPaint(i, colors[i % colors.length]);
+            }
+            renderer.setDefaultItemLabelsVisible(true);
+            renderer.setDefaultItemLabelGenerator(
+                    new StandardCategoryItemLabelGenerator("{2}", new java.text.DecimalFormat("0.#")));
+            renderer.setDefaultItemLabelFont(new Font("宋体", Font.PLAIN, 12));
+            renderer.setDefaultItemLabelPaint(Color.WHITE);
+            // 组间距极小、柱宽放到半格：让「三支流堆叠柱 + 松浦大桥柱」像模板一样紧挨着、占满分类宽度
+            renderer.setItemMargin(0.0);
+            renderer.setMaximumBarWidth(0.5);
+            plot.setRenderer(renderer);
+
+            // 纵轴：0 起，上限取整百（模板是 0~700，步长 100）
+            double maxVal = 0;
+            for (String c : cats) {
+                double stack = 0;
+                for (String k : branchPeriodMap.keySet()) {
+                    stack += valOrZero(branchPeriodMap.get(k), c);
+                }
+                maxVal = Math.max(maxVal, Math.max(stack, valOrZero(songPeriodMap, c)));
+            }
+            NumberAxis rangeAxis = (NumberAxis) plot.getRangeAxis();
+            rangeAxis.setLowerBound(0);
+            rangeAxis.setUpperBound(maxVal <= 0 ? 100.0 : Math.ceil(maxVal / 100.0) * 100.0);
+            rangeAxis.setTickUnit(new NumberTickUnit(100));
+            rangeAxis.setLabel("");
+            rangeAxis.setTickLabelFont(new Font("宋体", Font.PLAIN, 14));
+            rangeAxis.setNumberFormatOverride(new java.text.DecimalFormat("0"));
+
+            // 分类间距放宽一些，让「堆叠柱+蓝柱」这一对之间留白，和模板比例一致
+            CategoryAxis domainAxis = plot.getDomainAxis();
+            domainAxis.setCategoryMargin(0.45);
+            domainAxis.setTickLabelFont(new Font("宋体", Font.PLAIN, 14));
+            // 图例放右上角（与客户模板一致）
+            if (chart.getLegend() != null) {
+                chart.getLegend().setPosition(RectangleEdge.TOP);
+                chart.getLegend().setHorizontalAlignment(HorizontalAlignment.RIGHT);
+                chart.getLegend().setItemFont(new Font("宋体", Font.PLAIN, 15));
+            }
+
+            BufferedImage image = chart.createBufferedImage(1000, 480);
+            String fileName = "annual_flow_stacked_" + System.currentTimeMillis() + ".png";
+            File file = new File(saveDir, fileName);
+            if (!file.getParentFile().exists()) {
+                file.getParentFile().mkdirs();
+            }
             ImageIO.write(image, "png", file);
             return file.getAbsolutePath();
         } catch (Exception e) {

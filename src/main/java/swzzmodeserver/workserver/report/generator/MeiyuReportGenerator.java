@@ -1408,8 +1408,16 @@ public class MeiyuReportGenerator extends AbstractReportGenerator {
                 .append("全市平均降水量").append(df.format(cityAvg)).append("mm")
                 .append(changNianCompare(cityAvg, changNianMeiyuAmount(startDate.getYear()))).append("；")
                 .append(ruichuMeiCompare(startDate, endDate)).append("，梅雨期").append(meiyuDays).append("天；")
-                .append("全市雨日").append(rainyDays).append("天，其中暴雨").append(bao).append("天、大暴雨")
-                .append(da).append("天");
+                .append("全市雨日").append(rainyDays).append("天");
+        // 暴雨/大暴雨天数为 0 的等级不写（客户 2026-11-19 要求）
+        List<String> baoSegs = new ArrayList<>();
+        if (bao > 0) {
+            baoSegs.add("暴雨" + bao + "天");
+        }
+        if (da > 0) {
+            baoSegs.add("大暴雨" + da + "天");
+        }
+        sb.append(baoSegs.isEmpty() ? "，未出现暴雨" : "，其中" + String.join("、", baoSegs));
         if (!daDays.isEmpty()) {
             sb.append("（").append(daDays).append("）");
         }
@@ -1667,8 +1675,10 @@ public class MeiyuReportGenerator extends AbstractReportGenerator {
             }
         }
         StringBuilder sb = new StringBuilder();
-        sb.append("全市发生大暴雨").append(cntDaBaoyu).append("天，暴雨").append(cntBaoyu).append("天，大雨")
-                .append(cntDayu).append("天，中雨").append(cntZhongyu).append("天，小雨").append(cntXiaoyu).append("天。");
+        // 0 天的等级不写（客户 2026-11-19 要求），全 0 时给一句「未出现降雨」
+        sb.append(joinRainLevels("全市发生", "，", "梅雨期全市未出现降雨。",
+                "大暴雨", cntDaBaoyu, "暴雨", cntBaoyu, "大雨", cntDayu,
+                "中雨", cntZhongyu, "小雨", cntXiaoyu));
 
         Map.Entry<String, Double> maxDayEntry = dailyRain.dayMaxMap.entrySet().stream()
                 .max(Map.Entry.comparingByValue()).orElse(null);

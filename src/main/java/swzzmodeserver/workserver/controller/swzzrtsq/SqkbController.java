@@ -4,7 +4,9 @@ import org.apache.commons.lang3.time.StopWatch;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import swzzmodeserver.tools.ColumnName;
 import swzzmodeserver.tools.ResultUtils;
 import swzzmodeserver.workserver.pojo.swzzrtsq.SqkbReportPojo;
@@ -116,6 +118,46 @@ public class SqkbController {
         }
 
         ResultUtils<Map<String, String>> result = sqkbServer.updateReviewer(xqkbId, reviewer, checkStatus);
+
+        watch.stop();
+        result.setElapseTime(watch.getTime());
+        return result;
+    }
+
+    /**
+     * 归档流程：已校核的报告置为「已归档」并锁定（只标记状态，文件不动）。
+     * @param param 包含 xqkbId（报告ID）、archiver（归档人，当前登录人）
+     */
+    @RequestMapping("/archive")
+    public ResultUtils<Map<String, String>> archive(@RequestBody Map<String, String> param) {
+        StopWatch watch = new StopWatch();
+        watch.start();
+
+        String xqkbId = param.get("xqkbId");
+        String archiver = param.get("archiver");
+
+        if (xqkbId == null || xqkbId.isEmpty()) {
+            return new ResultUtils<>(null, "参数必传: xqkbId", false, 0, 0);
+        }
+
+        ResultUtils<Map<String, String>> result = sqkbServer.archiveRecord(xqkbId, archiver);
+
+        watch.stop();
+        result.setElapseTime(watch.getTime());
+        return result;
+    }
+
+    /**
+     * 上传审核人线下改好的 docx（multipart/form-data：file + xqkbId）。
+     * 覆盖现有 Word 并重新生成 PDF。
+     */
+    @RequestMapping("/uploadReviewFile")
+    public ResultUtils<Map<String, String>> uploadReviewFile(@RequestParam("xqkbId") String xqkbId,
+            @RequestParam("file") MultipartFile file) {
+        StopWatch watch = new StopWatch();
+        watch.start();
+
+        ResultUtils<Map<String, String>> result = sqkbServer.uploadReviewFile(xqkbId, file);
 
         watch.stop();
         result.setElapseTime(watch.getTime());

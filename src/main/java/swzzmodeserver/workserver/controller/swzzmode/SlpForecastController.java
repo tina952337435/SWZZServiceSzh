@@ -319,6 +319,8 @@ public class SlpForecastController {
 
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("slpName", full.get("slpName"));                                     // 水利片名称
+            item.put("lgtd", full.get("lgtd"));                                           // 经度
+            item.put("lttd", full.get("lttd"));                                           // 纬度
             item.put("wrz", full.get("xjjSw"));                                           // 警戒水位 m
             item.put("grz", full.get("bzSw"));                                            // 保证水位 m
             item.put("sw", isModel ? full.get("sw") : full.get("actualSw"));              // 实测水位 m

@@ -48,6 +48,9 @@ public class SlpForecastService {
 
     private static final DecimalFormat df2 = new DecimalFormat("0.00");
 
+    /** 预测最高水位取最新方案时，先只回溯最近 N 小时（窄窗口），查不到再回退全表。 */
+    private static final int MAX_FORECAST_LOOKBACK_HOURS = 72;
+
     /**
      * 查询水利片水位预测数据
      */
@@ -538,7 +541,11 @@ public class SlpForecastService {
 
             // 模型水位节点（MXSW_ID）在 BDMS_PREDICT 中为 DATA_TYPE=19；
             // 取包含这些站点的最新一次方案（中央气象台方案不一定包含模型节点）
-            planN = bdmsPredictData.selectLatestPlan("19", new ArrayList<>(stcdSet));
+            // 窄窗口先查最近 N 小时内的方案；查不到再回退全表（语义与原来完全一致，只是避免全历史 group by）
+            planN = bdmsPredictData.selectLatestPlan("19", new ArrayList<>(stcdSet), forecastLookbackCutoff());
+            if (planN == null || planN.isEmpty()) {
+                planN = bdmsPredictData.selectLatestPlan("19", new ArrayList<>(stcdSet), null);
+            }
             if (planN == null || planN.isEmpty())
                 return new MaxForecast(null, resultMap);
 
@@ -593,6 +600,12 @@ public class SlpForecastService {
             e.printStackTrace();
         }
         return new MaxForecast(planN, resultMap);
+    }
+
+    /** 窄窗口下界：当前时间往前 N 小时，格式与 YMDHM 字符串一致（yyyy-MM-dd HH:mm:ss） */
+    private String forecastLookbackCutoff() {
+        return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss")
+                .format(new Date(System.currentTimeMillis() - MAX_FORECAST_LOOKBACK_HOURS * 3600L * 1000));
     }
 
     /** type("24h"/"12h") → 小时数，默认 24 */

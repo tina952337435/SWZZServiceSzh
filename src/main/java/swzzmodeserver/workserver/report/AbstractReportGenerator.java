@@ -45,6 +45,17 @@ public abstract class AbstractReportGenerator implements IReportGenerator {
     /** 是否入库 XQKB_LIST，默认true。分片水情预报等不存档的覆盖返回false */
     protected boolean isSaveRecord() { return true; }
 
+    /**
+     * 入库 XQKB_LIST 的 XQKB_TYPE 与计算期号用的报告类型。
+     *
+     * <p>默认用前端传入的 reportType（与历史行为一致），子类可覆盖成固定值。
+     * 典型场景：非汛期月报前端选的是「水情月报非汛期」，但客户口径上它就是水情月报的一种，
+     * 入库和期号都与「水情月报」共用一套，所以覆盖返回「水情月报」。
+     */
+    protected String resolveRecordType(ReportRequest params) {
+        return params != null && params.getReportType() != null ? params.getReportType() : getReportType();
+    }
+
     // ===================== 第一阶段：生成初稿 =====================
 
     @Override
@@ -80,10 +91,20 @@ public abstract class AbstractReportGenerator implements IReportGenerator {
         String draftKey = UUID.randomUUID().toString();
         String fileName = buildFileName(params, qihao, data);
         String docxPath = outputDir + fileName;
-        try (FileOutputStream out = new FileOutputStream(docxPath)) {
-            doc.write(out);
+        byte[] docxBytes;
+        try (java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream()) {
+            doc.write(bos);
+            docxBytes = bos.toByteArray();
         }
         doc.close();
+        try (FileOutputStream out = new FileOutputStream(docxPath)) {
+            out.write(docxBytes);
+        }
+        // 同一份初稿再落一份 draft_{draftKey}.docx：confirmDraft、/fileByDraft 和 OnlyOffice 回调
+        // 都按这个约定名找草稿，只写正式文件名的话这些入口全是 404
+        try (FileOutputStream out = new FileOutputStream(outputDir + "draft_" + draftKey + ".docx")) {
+            out.write(docxBytes);
+        }
 
         // 5. 生成 PDF
         String pdfPath = docxPath.replace(".docx", ".pdf");
@@ -165,7 +186,7 @@ public abstract class AbstractReportGenerator implements IReportGenerator {
         record.setXQKB_QIHAO(qihao);
         record.setXQKB_FILE(finalFileName);
         record.setXQKB_OWEN(params.getAuthor() != null ? params.getAuthor() : "");
-        record.setXQKB_TYPE(params.getReportType() != null ? params.getReportType() : getReportType());
+        record.setXQKB_TYPE(resolveRecordType(params));
         record.setXQKB_DZMPIC(params.getTyphoonImagePath() != null ? params.getTyphoonImagePath() : "");
         xqkbListData.insertOne(record);
 
@@ -187,8 +208,8 @@ public abstract class AbstractReportGenerator implements IReportGenerator {
     public int calculateNextQihao(ReportRequest params) {
         try {
             String currentYear = new SimpleDateFormat("yyyy").format(new Date());
-            // 用前端传入的类型查，与入库一致
-            String type = params.getReportType() != null ? params.getReportType() : getReportType();
+            // 与入库一致（默认用前端传入的类型，个别报表可覆盖成固定类型）
+            String type = resolveRecordType(params);
             Integer maxQihao = xqkbListData.selectMaxQihao(type,
                     currentYear + "-01-01 00:00:00");
             return (maxQihao != null ? maxQihao : 0) + 1;
@@ -204,6 +225,32 @@ public abstract class AbstractReportGenerator implements IReportGenerator {
     public String buildFileName(ReportRequest params, int qihao, ReportData data) {
         String timestamp = new SimpleDateFormat("yyyyMMddHHmmss").format(new Date());
         return getReportType() + "_" + timestamp + ".docx";
+    }
+
+    /**
+     * 拼「XX级别N天」的枚举句，<b>数量为 0 的级别直接跳过</b>（客户 2026-11-19 要求）。
+     *
+     * <p>原来各生成器都是写死「特大暴雨X天，大暴雨Y天，暴雨Z天…」，晴天月份会输出
+     * 「特大暴雨0天，大暴雨0天，暴雨0天，…」这种读起来很别扭的句子。
+     *
+     * @param head    引导语，如「全市发生」「汛期共发生」；级别之间用什么分隔由 sep 决定
+     * @param sep     级别之间的分隔符（「，」或「、」）
+     * @param allZero 所有级别都是 0 时整句的替代文字（如「全市本月未出现降雨。」）
+     * @param pairs   名称、数量交替传入，如 {@code "暴雨", 3, "小雨", 2}；名称里可以自带「日」
+     * @return 拼好的整句（以「。」结尾），或 allZero
+     */
+    protected static String joinRainLevels(String head, String sep, String allZero, Object... pairs) {
+        java.util.List<String> segs = new java.util.ArrayList<>();
+        for (int i = 0; i + 1 < pairs.length; i += 2) {
+            int cnt = pairs[i + 1] instanceof Number ? ((Number) pairs[i + 1]).intValue() : 0;
+            if (cnt > 0) {
+                segs.add(pairs[i] + "" + cnt + "天");
+            }
+        }
+        if (segs.isEmpty()) {
+            return allZero;
+        }
+        return head + String.join(sep, segs) + "。";
     }
 
     // ===================== 报表数据封装类 =====================

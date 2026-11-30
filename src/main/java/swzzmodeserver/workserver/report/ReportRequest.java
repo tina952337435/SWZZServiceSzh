@@ -41,6 +41,9 @@ public class ReportRequest {
     /** 草稿标识（确认保存时传入，生成初稿时不需要） */
     private String draftKey;
 
+    /** 目标正式文件名（草稿转正时传入，为 generateDraft 返回的 fileName） */
+    private String fileName;
+
     /**
      * 潮位预报表数据（前端用户手动填写后传入）
      * 外层 List 每项是一行，内层按顺序：[站名, 预报时间, 高潮预报, 最高可能, 最低可能, 区间潮位]
